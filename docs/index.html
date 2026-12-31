@@ -123,7 +123,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 <div id="map" hidden><i><u></u><s hidden></s><span class="goal" hidden></span></i><b></b><div id="job" aria-live="off" hidden></div><div id="quest" hidden></div></div>
 <div id="say" role="dialog" aria-label="Разговор" hidden></div>
 <div id="atlas" role="dialog" aria-label="Карта острова" hidden><section><i><u></u><s hidden></s><span class="goal" hidden></span></i><div><h2>Карта</h2><ul></ul><p><span class="dot"></span>сюда нести посылку</p><p class="goal-text"><span class="dot"></span>здесь квест</p><p><kbd>M</kbd> закрыть</p></div></section></div>
-<div id="pain"></div><div id="black"></div><div id="ko" hidden>Феликс без сил…</div>
+<div id="pain"></div><div id="black"></div><div id="ko" hidden>Уголёк без сил…</div>
 <div id="toast" role="status"></div>
 <div id="bag" role="dialog" aria-label="Рюкзак" hidden><section><header><h2>Рюкзак</h2><span><kbd>E</kbd> закрыть</span></header><div class="tabs"></div><div class="grid"></div><div class="side"><div class="info" aria-live="polite"></div><button type="button" class="trash"></button></div><h4>Редкие монеты</h4><div class="rare"></div></section><div class="ghost" hidden></div></div>
 <div id="trade" role="dialog" aria-label="Магазин" hidden><section><header><h2></h2><span class="role"></span><span><kbd>F</kbd> уйти</span></header><p class="says"></p><div class="bar"><div class="tabs"></div><div class="have"></div></div><div class="goods"></div><div class="info" aria-live="polite"></div></section></div>
@@ -155,7 +155,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 // Подключаем three.js (он умеет рисовать 3D), а потом наши файлы по очереди
 (async () => {
   const go = document.querySelector('#go');
-  const VER = '?v=8c7b839'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
+  const VER = '?v=e971066'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
   const load = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src + VER; s.onload = ok; s.onerror = () => bad(new Error('Не нашёлся файл ' + src)); document.head.append(s); });
   let T;
   try { T = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }

@@ -56,7 +56,7 @@ window.BOOST = { speed: 1.25, power: 1.5 }; // во сколько раз блю
   };
   // перчатки: у каждого кота свои, чужие не подойдут. of — чьи они, trim — цвет манжеты, his — как о нём говорить.
   // Название вещи складывается из материала и кота: iron_purga — «Железные перчатки Пурги»
-  window.WEARERS = { felix: { name: 'Феликс', of: 'Феликса', trim: '#4f7a24' }, purga: { name: 'Пурга', of: 'Пурги', trim: '#2f74ad', she: true }, kogot: { name: 'Коготь', of: 'Когтя', trim: '#a87a22', one: true }, alex: { name: 'Алекс', of: 'Алекса', trim: '#1f8078' } };
+  window.WEARERS = { felix: { name: 'Уголёк', of: 'Уголька', trim: '#4f7a24' }, purga: { name: 'Пурга', of: 'Пурги', trim: '#2f74ad', she: true }, kogot: { name: 'Коготь', of: 'Когтя', trim: '#a87a22', one: true }, alex: { name: 'Алекс', of: 'Алекса', trim: '#1f8078' } };
   window.IRON_PAW = 'На железную лапу? Мне ничего не требуется, кроме неё самой!'; // так отвечает Коготь
   const METALS = {
     leather: { many: 'Кожаные перчатки', one: 'Кожаная перчатка', price: 40, power: 1.2, look: ['#7a4a2a', '#d8cbb0'], paint: ['#8a5632', '#e6dcc4'], text: 'Лёгкие: лапа машет широко, как ветер.' },

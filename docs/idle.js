@@ -17,7 +17,7 @@
     fear: () => ({ y: -.17, hip: .12, chest: .1, neck: [.35, 0, 0], head: [-.1, 0, 0], tail: -.6, pup: .4, shake: .5, feet: { fL: { z: .05, y: 0 }, fR: { z: .05, y: 0 }, hL: { z: .08, y: 0 }, hR: { z: .08, y: 0 } } }),
   };
   const IDLE = {
-    // Феликс: вылизывает лапу, а потом умывается ею
+    // Уголёк: вылизывает лапу, а потом умывается ею
     lick: {
       loop: 7.2,
       pose(t, q) { // q — секунды внутри одного круга
@@ -78,7 +78,7 @@
 
   // mouse — механическая мышка из mouse.js. free(x, z) — может ли она тут пробежать, safe(x, z) — можно ли туда прыгать Алексу
   window.makeIdle = (T, scene, { mouse, free, safe, floor = (x, z, y) => y }) => { // floor — на какой высоте пол под мышкой и зайчиком
-    // язычок Феликса
+    // язычок Уголька
     const tongue = new T.Mesh(new T.SphereGeometry(1, 20, 14), new T.MeshStandardMaterial({ color: '#e0707c', roughness: .45 })); tongue.visible = false;
     // снежинка: рисуем один луч и поворачиваем его шесть раз
     const c = document.createElement('canvas'); c.width = c.height = 256;

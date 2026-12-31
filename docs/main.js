@@ -107,7 +107,7 @@ window.startGame = (T) => {
   // idle — что герой делает по Shift: анимации лежат в idle.js.
   // Нет внешности — герой пока закрыт. Когда появятся миссии, новых героев будем открывать в них.
   const HEROES = [
-    { name: 'Феликс', look: 'felix', size: 1, speed: 1, skill: 'dash', idle: 'lick', tired: 'устал', dust: '#d9c7a8' },
+    { name: 'Уголёк', look: 'felix', size: 1, speed: 1, skill: 'dash', idle: 'lick', tired: 'устал', dust: '#d9c7a8' },
     { name: 'Пурга', look: 'purga', size: 1.08, speed: .9, skill: 'shield', idle: 'snow', fur: true, tired: 'устала', dust: '#f2f9ff' }, // у Пурги вместо пыли снег
     { name: 'Коготь', look: 'kogot', size: 1.12, speed: .85, power: 1.3, skill: 'mouse', idle: 'mouse', tired: 'устал', dust: '#d9c7a8' },
     { name: 'Алекс', look: 'alex', size: .94, speed: 1.15, jump: 1.12, power: .85, skill: 'hide', idle: 'sun', tired: 'устал', dust: '#d9c7a8' },
