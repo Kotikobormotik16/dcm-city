@@ -1,0 +1,924 @@
+// Главный файл игры: управление, физика, камера и подсказки.
+window.startGame = (T) => {
+  const $ = q => document.querySelector(q);
+  const { sin, cos, min, max, abs, hypot, exp, PI } = Math;
+  const clamp = (x, a, b) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t;
+  const near = (a, b, speed, dt) => mix(a, b, 1 - exp(-speed * dt)); // плавно приближаемся к числу
+  const wrap = a => a - 2 * PI * Math.round(a / (2 * PI));
+
+  /* ---------- числа, которые можно менять ---------- */
+  const RUN = 3.3;          // обычная скорость
+  const SPRINT = 6.4;       // скорость после двойного W
+  const JUMP = 7.9;         // сила прыжка
+  const GRAVITY = 17;       // как сильно тянет вниз
+  const DOUBLE_TAP = 350;   // сколько миллисекунд есть на второе нажатие W
+
+  const ATTACK_TIME = .36;  // сколько секунд длится один удар
+  const ATTACK_PAUSE = .2;  // передышка после удара, чтобы нельзя было просто закликать
+  const COMBO_TIME = .62;   // сколько длится третий удар
+  const COMBO_WAIT = .8;    // если не бить дольше этого, счёт ударов начинается заново
+  const ATTACK_HIT = .42;   // в какой миг удара проверяем попадание (0 — начало, 1 — конец)
+  const ATTACK_REACH = 1.2; // как далеко достаёт лапа
+
+  const DAMAGE = 10;        // урон от удара одной лапой
+  const COMBO_DAMAGE = 15;  // урон от третьего удара подряд, с разворотом
+  const JUMP_DAMAGE = 20;   // урон от удара в прыжке двумя лапами
+  const HEALTH = 100;       // здоровье героя
+  const HEAL_WAIT = 5;      // сколько секунд нельзя получать урон, чтобы здоровье начало возвращаться
+  const HEAL = 2;           // сколько здоровья возвращается за секунду
+  const REST_HEAL = 10;     // а сколько — на лежанке, в корзинке или на диване у себя дома
+  const REST_BACK = 15;     // и на сколько быстрее там возвращается энергия
+  const SAFE_FALL = 10.5;   // с такой скоростью падать ещё не больно (это высота примерно 3 метра)
+  const FALL_DAMAGE = 6;    // урон за каждую лишнюю единицу скорости
+  const VOID_DAMAGE = 25;   // урон, если упал с площадки
+  const KO_TIME = 2.6;      // сколько секунд герой лежит без сил
+  const STAMINA = 100;      // энергия героя, то есть запас сил
+  const SPRINT_COST = 5;    // сколько энергии уходит за секунду ускорения
+  const JUMP_COST = 3;      // сколько энергии уходит на один прыжок
+  const ATTACK_COST = 4;    // энергия за обычный удар
+  const COMBO_COST = 8;     // энергия за третий удар
+  const JUMP_ATTACK_COST = 6; // энергия за удар в прыжке
+  const DASH_COST = 25;     // энергия за рывок
+  const DASH_SPEED = 13.5;  // скорость рывка
+  const DASH_TIME = .22;    // сколько секунд длится рывок
+  const DASH_WAIT = 3;      // сколько секунд рывок перезаряжается
+  // ледяной щит Пурги
+  const SHIELD_COST = 30;   // энергия за щит
+  const SHIELD_TIME = 3;    // сколько секунд держится щит
+  const SHIELD_WAIT = 6;    // сколько секунд щит перезаряжается, когда растаял
+  // мышка-бомба Когтя
+  const MOUSE_COST = 30;    // энергия за бросок
+  const MOUSE_WAIT = 5;     // сколько секунд Коготь собирает новую мышку
+  const MOUSE_DAMAGE = 25;  // урон в середине взрыва. На краю — вдвое меньше
+  const MOUSE_RADIUS = 1.8; // на каком расстоянии взрыв ещё достаёт
+  const MOUSE_SPEED = 9.5;  // скорость броска
+  const TOSS_TIME = .5;     // сколько длится бросок
+  // невидимость Алекса
+  const HIDE_COST = 30;     // энергия за невидимость
+  const HIDE_TIME = 4;      // сколько секунд Алекса не видно
+  const HIDE_WAIT = 7;      // сколько секунд невидимость перезаряжается
+  const HIDE_POWER = 2;     // во сколько раз сильнее первый удар из невидимости
+  const STAMINA_BACK = 10;  // сколько энергии возвращается за секунду, если стоять или бежать обычно
+  const STAMINA_START = 10; // сколько энергии нужно, чтобы начать ускорение
+  const TARGET_HEALTH = 100; // здоровье мишени
+  // холод: сначала уходит тепло, потом нарастает лёд, и только потом холод отнимает здоровье
+  const WARM_TIME = 8;      // за сколько секунд на холоде кончается тепло
+  const ICE_TIME = 6;       // за сколько секунд после этого градусник зарастает льдом
+  const MELT_TIME = 2.5;    // за сколько секунд лёд тает, если выйти из холода
+  const REWARM_TIME = 4;    // за сколько секунд возвращается тепло
+  const FROST_SLOW = .25;   // насколько медленнее бегает замёрзший герой (.25 — на четверть)
+  const FROST_DAMAGE = 4;   // сколько здоровья в секунду отнимает обморожение
+  // костёр и огонь
+  const FIRE_WARM = 1.9;    // на каком расстоянии от костра тепло (в метрах)
+  const CAMP_WARM = 3.6;    // а на привалах в горах костры побольше и греют дальше
+  const FIRE_TOUCH = .5;    // ближе этого — наступил в огонь и загорелся
+  const FIRE_MELT = 1.5;    // за сколько секунд у костра тает лёд
+  const FIRE_REWARM = 2.5;  // за сколько секунд у костра возвращается тепло
+  const BURN_TIME = 8;      // сколько секунд горит герой, если просто ждать
+  const BURN_RUN = 3;       // во сколько раз быстрее огонь гаснет, если бежать с ускорением
+  const FOE_BURN_TIME = 4;  // сколько секунд горит враг после удара огненной перчаткой
+  const FOE_BURN_DAMAGE = 3; // сколько здоровья в секунду он теряет
+  const BURN_DAMAGE = 5;    // сколько здоровья в секунду отнимает огонь
+
+  // время суток на острове
+  const DAY_MINUTES = 10;   // сколько настоящих минут длятся игровые сутки
+  const DAY_START = 15;     // с какого часа начинается игра (15 — это три часа дня)
+  const DAY_RUSH = 50;      // во сколько раз быстрее бежит время, если держать N
+
+  /* ---------- сцена ---------- */
+  const SUN = new T.Vector3(-.5, .72, .48).normalize().toArray();
+  const renderer = new T.WebGLRenderer({ canvas: $('#game'), antialias: true, powerPreference: 'high-performance' });
+  renderer.toneMapping = T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  // Карт две: остров и тренировочная площадка (её открывает адрес со словами ?map=yard)
+  const YARD = new URLSearchParams(location.search).get('map') === 'yard';
+  const world = (YARD ? window.makeWorld : window.makeIsland)(T, SUN, { minutes: DAY_MINUTES, start: DAY_START }), { scene, BOXES, sun, bakeSky, ZONE, booth, blink } = world;
+  const land = world.ground || (() => -Infinity);        // высота земли. На площадке земли нет, только пол из ящика
+  const close = world.close || (() => BOXES);            // какие стены и крыши рядом с точкой
+  bakeSky(renderer);
+  /* ---------- герои ---------- */
+  // look — внешность из cats.js, size — размер, tired — «устал» или «устала», dust — цвет пыли из-под лап.
+  // speed — скорость (1 — обычная), fur — тёплая шерсть: такой герой не мёрзнет.
+  // jump — во сколько раз сильнее прыжок (если не написано, то 1).
+  // power — во сколько раз сильнее бьёт лапой (если не написано, то 1).
+  // skill — что делает правая кнопка мыши: 'dash' — рывок, 'shield' — ледяной щит, 'mouse' — мышка-бомба, 'hide' — невидимость.
+  // idle — что герой делает по Shift: анимации лежат в idle.js.
+  // Нет внешности — герой пока закрыт. Когда появятся миссии, новых героев будем открывать в них.
+  const HEROES = [
+    { name: 'Феликс', look: 'felix', size: 1, speed: 1, skill: 'dash', idle: 'lick', tired: 'устал', dust: '#d9c7a8' },
+    { name: 'Пурга', look: 'purga', size: 1.08, speed: .9, skill: 'shield', idle: 'snow', fur: true, tired: 'устала', dust: '#f2f9ff' }, // у Пурги вместо пыли снег
+    { name: 'Коготь', look: 'kogot', size: 1.12, speed: .85, power: 1.3, skill: 'mouse', idle: 'mouse', tired: 'устал', dust: '#d9c7a8' },
+    { name: 'Алекс', look: 'alex', size: .94, speed: 1.15, jump: 1.12, power: .85, skill: 'hide', idle: 'sun', tired: 'устал', dust: '#d9c7a8' },
+  ];
+  for (const h of HEROES) if (h.look) { h.cat = window.makeCat(T, SUN, window.CATS[h.look]); h.cat.group.scale.setScalar(h.size); scene.add(h.cat.group); }
+  let hero = 0, cat = HEROES[0].cat; // кем играем сейчас
+  const effects = new T.Group(); scene.add(effects); // следы когтей и полосы рывка: они общие для всех героев
+  const camera = new T.PerspectiveCamera(55, 1, .05, world.far || 400);
+  let quality = min(devicePixelRatio, 1.5);
+  const resize = () => { renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; };
+  resize(); addEventListener('resize', resize);
+
+  // мягкое пятно под котом: по нему видно, куда приземлишься
+  const spot = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+    r.addColorStop(0, 'rgba(0,0,0,1)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+    const m = new T.Mesh(new T.PlaneGeometry(1, 1.6), new T.MeshBasicMaterial({ map: new T.CanvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.rotation.order = 'YXZ'; m.rotation.x = -PI / 2; scene.add(m); return m;
+  })();
+
+  /* ---------- пыль из-под лап ---------- */
+  const PUFF = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    r.addColorStop(0, 'rgba(255,255,255,.9)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
+    return new T.CanvasTexture(c);
+  })();
+  const puffs = Array.from({ length: 26 }, () => {
+    const s = new T.Sprite(new T.SpriteMaterial({ color: '#d9c7a8', transparent: true, depthWrite: false, opacity: 0 }));
+    s.material.map = PUFF;
+    s.visible = false; scene.add(s); return { s, age: 1, v: [0, 0, 0] };
+  });
+  let nextPuff = 0;
+  function dust(x, y, z, count, power, color = '#d9c7a8') {
+    for (let i = 0; i < count; i++) {
+      const p = puffs[nextPuff++ % puffs.length], a = Math.random() * 2 * PI, r = power * (.4 + Math.random() * .6);
+      p.age = 0; p.s.material.color.set(color); p.v = [cos(a) * r, .25 + Math.random() * .35, sin(a) * r]; p.s.position.set(x + cos(a) * .1, y + .05, z + sin(a) * .1); p.s.visible = true;
+    }
+  }
+
+  /* ---------- полосы скорости во время рывка ---------- */
+  const streaks = (() => {
+    const P = [], U = [], I = [];
+    for (let i = 0; i < 9; i++) {
+      const a = i / 9 * PI * 2, x = cos(a) * (.24 + i % 3 * .05), y = .5 + sin(a) * (.3 + i % 2 * .08), z = -.1 - i % 4 * .16, l = 1.1 + i % 3 * .4, w = .012, b = P.length / 3;
+      P.push(x - w, y, z, x + w, y, z, x - w, y, z - l, x + w, y, z - l, x, y - w, z, x, y + w, z, x, y - w, z - l, x, y + w, z - l);
+      U.push(0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0); for (const k of [0, 4]) I.push(b + k, b + k + 1, b + k + 2, b + k + 2, b + k + 1, b + k + 3);
+    }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); g.setIndex(I);
+    const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, uniforms: { uA: { value: 0 } },
+      vertexShader: 'varying float vU; void main(){ vU = uv.x; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: 'varying float vU; uniform float uA; void main(){ gl_FragColor = vec4(.8, .94, 1., (1. - vU) * smoothstep(0., .12, vU) * uA * .8); }' }));
+    m.frustumCulled = false; m.visible = false; effects.add(m); return m;
+  })();
+
+  /* ---------- царапины на ящиках ---------- */
+  const SCRATCH = (() => {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const x = 34 + i * 20, top = 14 + abs(i - 1.5) * 9, end = 112 - abs(i - 1.5) * 10;
+      for (const [color, w, o] of [['rgba(255,226,176,.75)', 7, 1.6], ['rgba(28,14,6,.95)', 4.6, 0]]) {
+        for (let k = 0; k < 20; k++) { const t = k / 20, u = (k + 1) / 20, q = v => [x + o + 16 - 32 * v + 7 * sin(v * PI), mix(top, end, v)]; g.strokeStyle = color; g.lineWidth = w * (.25 + sin((t + .025) * PI)); g.beginPath(); g.moveTo(...q(t)); g.lineTo(...q(u)); g.stroke(); }
+      }
+    }
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+  })();
+  // такая же царапина, но белая: после огненных когтей она сначала светится
+  const HOT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.drawImage(SCRATCH.image, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
+  const marks = Array.from({ length: 24 }, () => {
+    const m = new T.Mesh(new T.PlaneGeometry(.42, .42), new T.MeshBasicMaterial({ map: SCRATCH, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }));
+    m.visible = false; m.userData.age = 99; scene.add(m); return m;
+  });
+  let nextMark = 0;
+  function scratch(p, n, box, mirror, hot) {
+    const m = marks[nextMark++ % marks.length], half = .23;
+    // сдвигаем царапину, чтобы она не вылезала за край ящика
+    const x = n[0] ? p[0] : clamp(p[0], box.x0 + half, box.x1 - half), z = n[2] ? p[2] : clamp(p[2], box.z0 + half, box.z1 - half), y = clamp(p[1], box.y0 + half, box.y1 - half);
+    m.position.set(x + n[0] * .014, y, z + n[2] * .014); m.rotation.y = Math.atan2(n[0], n[2]); m.scale.x = mirror; m.visible = true; m.userData.age = 0; m.userData.hot = hot; m.material.map = hot ? HOT : SCRATCH; m.material.color.set('#fff');
+  }
+
+  /* ---------- щепки ---------- */
+  const chipMesh = new T.InstancedMesh(new T.BoxGeometry(.05, .012, .016), new T.MeshLambertMaterial(), 40), chipColor = new T.Color();
+  for (let i = 0; i < 40; i++) chipMesh.setColorAt(i, chipColor); // у каждой щепки свой цвет
+  chipMesh.frustumCulled = false; scene.add(chipMesh);
+  const chips = Array.from({ length: 40 }, () => ({ p: new T.Vector3(0, -99, 0), v: new T.Vector3(), r: new T.Euler(), age: 9 }));
+  let nextChip = 0; const chipM = new T.Object3D();
+  function chipsFly(p, n, color = '#c79558') {
+    for (let i = 0; i < 10; i++) {
+      const c = chips[nextChip++ % chips.length], q = () => Math.random() - .5;
+      chipMesh.setColorAt(chips.indexOf(c), chipColor.set(color)); chipMesh.instanceColor.needsUpdate = true;
+      c.age = 0; c.p.set(p[0] + q() * .25, p[1] + q() * .25, p[2] + q() * .25); c.v.set(n[0] * (1 + Math.random() * 1.6) + q() * 2, 1 + Math.random() * 2.2, n[2] * (1 + Math.random() * 1.6) + q() * 2); c.r.set(q() * 6, q() * 6, q() * 6);
+    }
+  }
+  function moveEffects(dt) {
+    chips.forEach((c, i) => {
+      c.age += dt;
+      if (c.age < 1.4) { c.v.y -= 12 * dt; c.p.addScaledVector(c.v, dt); const f = floorAt(c.p.x, c.p.z, c.p.y + .1) + .01; if (c.p.y < f) { c.p.y = f; c.v.set(c.v.x * .3, -c.v.y * .25, c.v.z * .3); } else { c.r.x += dt * 9; c.r.z += dt * 7; } }
+      chipM.position.copy(c.p); chipM.rotation.copy(c.r); chipM.scale.setScalar(c.age < 1.4 ? min(1, (1.4 - c.age) * 4) : 0); chipM.updateMatrix(); chipMesh.setMatrixAt(i, chipM.matrix);
+    });
+    chipMesh.instanceMatrix.needsUpdate = true;
+    for (const m of marks) if (m.visible) { m.userData.age += dt; m.material.opacity = clamp((14 - m.userData.age) / 3, 0, 1); if (m.userData.hot) { const k = m.userData.age / 2.6; if (k < 1) m.material.color.setRGB(1, .75 * (1 - k) ** 2 + .02, .3 * (1 - k) ** 5).multiplyScalar(1 - k * .75); else { m.userData.hot = false; m.material.map = SCRATCH; m.material.color.set('#fff'); } } m.visible = m.userData.age < 14; }
+  }
+
+  /* ---------- мишень ---------- */
+  // На острове пока никто не живёт. Вместо пса, чучела, костра и холода — «пустышки»: они ничего не делают,
+  // зато остальной код может обращаться к ним как обычно.
+  const FAR = 1e6, nowhere = new T.Vector3(FAR, 0, FAR);
+  const target = !YARD ? { box: { x0: FAR, z0: FAR }, state: 'лежит', top: nowhere, chest: nowhere, hp: 0, full: 1, hit: () => false, update() {} } : window.makeTarget(T, scene, BOXES, { x: 0, z: -3.6, health: TARGET_HEALTH, onFall: (x, z) => { dust(x, 0, z, 10, 1.1); shake = .8; } });
+  let mob = []; // все живые рядом: их можно ударить, и сквозь них нельзя пройти. На площадке это только пёс
+  const targetBar = window.makeHealthBar(T, 'Чучело');
+
+  /* ---------- собака-полицейский ---------- */
+  const dog = !YARD ? { at: { x: FAR, y: 0, z: FAR }, alive: false, top: nowhere, chest: nowhere, hp: 0, full: 1, circles: () => [], hit: () => false, update() {} } : window.makePolice(T, SUN, scene, { zone: ZONE, home: [[2.2, -11], [-4.2, -13.4], [-4, -9.8]], solids: [booth] });
+  const dogBar = window.makeHealthBar(T, 'Полицейский');
+
+  /* ---------- зона лечения ---------- */
+  const heal = !YARD ? { has: () => false, flash() {}, update() {} } : window.makeHealZone(T, scene, { x: 3.6, z: -.8, r: 1.15 });
+
+  /* ---------- холод и костёр ---------- */
+  // На острове костров несколько: по одному на каждом привале. fire — тот, который сейчас ближе всех
+  const fires = YARD ? [window.makeCampfire(T, scene, { x: 12.2, z: 5.2, r: FIRE_WARM })] : world.camps.map(c => window.makeCampfire(T, scene, { x: c.x, y: c.y, z: c.z, r: CAMP_WARM })); let fire = fires[0]; if (world.lamps) for (const c of world.camps) world.lamps.add({ x: c.x, y: c.y + .75, z: c.z, color: '#ff8a3c', power: 22, far: 13, fire: true, on: () => .3 + .7 * window.LIGHT(T).night.value });
+  const cold = !YARD ? window.makeMountainCold(T, scene, world.chill) : window.makeColdZone(T, scene, BOXES, { x: 10.9, z: 4.1, r: 4.2, thaw: { x: fire.x, z: fire.z, r: 1.15 } });
+  const burning = window.makeBurning(T, effects);
+  // враги тоже могут загореться — от огненных перчаток. x, y, z, ширина и высота каждого язычка, опоздание
+  const DOG_FIRE = [[.14, .02, .34, .26, .42, 0], [-.14, .02, .34, .26, .42, .05], [.14, .02, -.4, .28, .44, .02], [-.14, .02, -.4, .28, .44, .08], [.2, .5, .1, .36, .52, .3], [-.2, .5, -.08, .36, .52, .34], [0, .86, .22, .44, .6, .5], [0, .88, -.04, .46, .68, .56], [0, .84, -.32, .44, .62, .62], [.2, .66, .3, .34, .5, .4], [-.2, .66, .28, .34, .5, .44], [.2, .62, -.32, .36, .52, .36], [-.2, .62, -.34, .36, .52, .42], [.06, 1.28, .56, .3, .44, .8], [-.07, 1.28, .5, .3, .46, .85], [0, .8, -.62, .28, .46, .74]];
+  // на острове врагов много, поэтому огонь не у каждого свой: есть 4 запасных, и загоревшийся берёт свободный
+  const spare = dogs => { const q = { foe: null, dogs, spots: dogs ? DOG_FIRE : undefined, x: () => q.foe?.at.x ?? FAR, z: () => q.foe?.at.z ?? FAR, y: () => q.foe?.at.y ?? 0, yaw: () => q.foe?.at.yaw ?? 0, on: () => !!q.foe?.alive, scorch: n => q.foe.scorch(n) }; return q; };
+  const foes = !YARD ? [spare(true), spare(true), spare(true), spare(false), spare(false)] : [
+    { foe: target, x: () => target.box.x0 + .24, z: () => target.box.z0 + .24, y: () => 0, yaw: () => 0, on: () => target.state === 'стоит', scorch: n => target.hit(n, [sin(me.yaw), cos(me.yaw)], false, false, .3),
+      spots: [[0, .3, .24, .4, .5, 0], [.2, .35, .08, .34, .5, .05], [-.2, .35, .08, .34, .5, .08], [0, .35, -.24, .4, .5, .04], [.12, .62, .24, .3, .46, .3], [-.12, .62, .22, .3, .46, .34], [.45, .8, .04, .26, .4, .45], [-.45, .8, .04, .26, .4, .5], [0, 1.28, .05, .42, .55, .6], [.16, 1.1, .1, .26, .42, .65], [-.16, 1.1, .1, .26, .42, .7]] },
+    { foe: dog, x: () => dog.at.x, z: () => dog.at.z, y: () => dog.at.y, yaw: () => dog.at.yaw, on: () => dog.alive, scorch: n => dog.scorch(n),
+      spots: DOG_FIRE },
+  ];
+  for (const q of foes) { q.group = new T.Group(); scene.add(q.group); q.flames = window.makeBurning(T, q.group, { spots: q.spots, own: false }); q.left = q.sear = q.soot = 0; }
+  const ignite = foe => { let q = foes.find(q => q.foe === foe); if (!q && !YARD) { q = foes.find(q => q.dogs === !(foe.person && !foe.dog) && !q.left); if (q) q.foe = foe; } if (!q || !q.on()) return; if (!q.left) q.sear = 0; q.left = FOE_BURN_TIME; };
+  function burnFoes(dt, time) {
+    for (const q of foes) {
+      if (!q.on()) q.left = 0;
+      if (q.left > 0) {
+        q.left = max(0, q.left - dt); q.sear += dt; q.soot += dt;
+        if (q.sear >= 1 - 1e-6) { q.sear -= 1; if (q.scorch(FOE_BURN_DAMAGE)) targetBar.number(FOE_BURN_DAMAGE, q.foe.chest, camera, false, 'fire'); }
+        if (q.soot > .14) { q.soot = 0; dust(q.x(), q.y() + 1, q.z(), 1, .3, '#4a4543'); }
+      }
+      const vx = q.foe?.at?.vx || 0, vz = q.foe?.at?.vz || 0; q.group.position.set(q.x(), q.y(), q.z()); q.group.rotation.y = q.yaw(); q.flames.update(dt, time, q.left / FOE_BURN_TIME, vx, vz); if (q.foe) q.foe.burn = q.flames.power;
+    }
+  }
+  const thermo = window.makeThermometer(), nose = new T.Vector3();
+  // me.cold — как сильно замёрз герой: 0 — тепло, 1 — тепло кончилось, 2 — весь во льду
+  const iced = () => clamp(me.cold - 1, 0, 1);
+  // me.burn — сколько огня на герое: 1 — только что загорелся, 0 — не горит
+  function burn(dt, time) {
+    for (const f of fires) { const d = hypot(me.x - f.x, me.z - f.z); if (d < hypot(me.x - fire.x, me.z - fire.z)) fire = f; f.root.visible = d < 170; }
+    const far = hypot(me.x - fire.x, me.z - fire.z), above = me.y - fire.y;
+    if (far < FIRE_TOUCH && abs(above) < .7 && me.ko <= 0) {
+      if (!me.burn) { me.sear = 1; fire.flare(); shake = max(shake, 1); toast(`${HEROES[hero].name} горит! Беги с ускорением, чтобы потушить огонь`); }
+      me.burn = 1;
+    } else if (me.burn > 0) {
+      const fast = clamp((hypot(me.vx, me.vz) - RUN - .3) / 1, 0, 1); // 0 — стоит или бежит обычно, 1 — бежит быстро
+      me.burn = max(0, me.burn - dt / BURN_TIME * mix(1, BURN_RUN, fast));
+      if (!me.burn) { dust(me.x, me.y + .4, me.z, 10, .7, '#5a5552'); toast('Огонь погас!'); }
+    }
+    if (me.burn > 0) {
+      me.sear += dt; if (me.sear >= 1) { me.sear -= 1; loseHealth(BURN_DAMAGE, 'fire'); if (me.ko > 0) me.burn = 0; }
+      me.soot += dt; if (me.soot > .16) { me.soot = 0; dust(me.x - me.vx * .06, me.y + .7, me.z - me.vz * .06, 1, .25, '#4a4543'); } // дымок
+    }
+    $('#burn').hidden = !me.burn; if (me.burn) showBar('#burn', me.burn, 1, Math.ceil(me.burn * 100));
+    burning.update(dt, time, me.burn, me.vx, me.vz); fire.update(dt, time);
+    return far < fire.r && abs(above) < 2.5;
+  }
+  function climate(dt, time) {
+    const hot = burn(dt, time) || me.burn > 0; // греется у костра или горит сам
+    const here = cold.has(me.x, me.y, me.z), fur = HEROES[hero].fur, frost = cold.power ? cold.power(me.x, me.y, me.z) : 1; // frost — сила мороза
+    if (hot) me.cold = max(0, me.cold - dt / (me.cold > 1 ? FIRE_MELT : FIRE_REWARM));
+    else if (here && !fur && me.ko <= 0) me.cold = min(2, me.cold + dt * frost / (me.cold < 1 ? WARM_TIME : ICE_TIME));
+    else me.cold = max(0, me.cold - dt / (me.cold > 1 ? MELT_TIME : REWARM_TIME));
+    if (iced() > 0) me.calm = 0; // пока на герое лёд, здоровье само не возвращается
+    // обморожение: раз в секунду отнимает здоровье
+    me.bite = me.cold === 2 ? me.bite + dt : 0;
+    if (me.bite >= 1) { me.bite -= 1; loseHealth(FROST_DAMAGE, 'ice'); }
+    thermo.update(dt, { on: started && (here || (me.cold > 0 && !fur)), warm: fur ? .94 : 1 - min(1, me.cold), ice: fur ? 0 : iced(), cozy: fur, heat: me.burn > 0 ? 2 : hot ? 1 : 0, name: 'Пурге' });
+    let mouth = null;
+    if (here && me.ko <= 0) { cat.head.localToWorld(nose.set(0, -.35, 1.3)); mouth = { x: nose.x, y: nose.y, z: nose.z, dx: sin(me.yaw) + me.vx * .5, dz: cos(me.yaw) + me.vz * .5 }; }
+    cold.update(dt, time, mouth, me);
+  }
+
+  /* ---------- состояние кота ---------- */
+  const START = world.start || [0, 0, 1.5];
+  const me = { boost: { speed: 0, power: 0 }, wade: 0, wet: 0, fell: 0, cold: 0, bite: 0, burn: 0, sear: 0, soot: 0, calm: 99, safe: 0, ko: 0, hp: HEALTH, stamina: STAMINA, x: START[0], y: START[1], z: START[2], vx: 0, vy: 0, vz: 0, yaw: PI, turn: 0, ground: true, sprint: false, sinceGround: 0, sinceJumpKey: 9, step: 0 };
+  let camYaw = 0, camPitch = .26, camDist = 3.4, camSpan = 3.4, camY = START[1];
+
+  /* ---------- клавиатура ---------- */
+  // e.code — это место клавиши, а не буква. Поэтому всё работает и с русской раскладкой.
+  const keys = {};
+  let playing = false, started = false, lastW = -9999, upW = -9999;
+  addEventListener('keydown', e => {
+    if (!playing || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space'].includes(e.code)) e.preventDefault();
+    if (e.repeat) return; // клавишу просто держат, это не новое нажатие
+    keys[e.code] = true;
+    if (e.code === 'KeyW') {
+      // второе нажатие считаем и от первого нажатия, и от момента, когда W отпустили на бегу
+      if (e.timeStamp - lastW < DOUBLE_TAP || e.timeStamp - upW < DOUBLE_TAP * .6) {
+        if (me.stamina >= STAMINA_START) me.sprint = true; else toast(`${HEROES[hero].name} ${HEROES[hero].tired}, нужно немного отдохнуть`);
+      }
+      lastW = e.timeStamp;
+    }
+    if (e.code === 'Space') me.sinceJumpKey = 0;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') startIdle();
+  });
+  addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'KeyW') { me.sprint = false; upW = e.timeStamp; } });
+  const release = () => { again = false; for (const k in keys) keys[k] = false; me.sprint = false; };
+  addEventListener('blur', release);
+
+  /* ---------- мышь ---------- */
+  const canvas = $('#game'), menu = $('#menu');
+  let drag = false, noLock = false;
+  const play = () => { playing = started = true; menu.hidden = true; $('#bars').hidden = false; chart.hidden = !world.chart; canvas.focus(); };
+  const pause = () => { playing = false; pausedAt = performance.now(); atlas?.show(false); home?.cancel(); release(); $('#menu h1').textContent = 'Пауза'; $('#go').textContent = 'Продолжить'; menu.hidden = false; $('#go').focus(); };
+  // «Захват мыши»: курсор прячется, и камеру можно крутить без конца
+  const capture = async () => { try { await canvas.requestPointerLock(); } catch { noLock = true; } };
+  // После Esc браузер не даёт сразу спрятать курсор: он ждёт, пока игрок нажмёт кнопку. Поэтому игра уже идёт,
+  // камера крутится и без захвата, а мышь мы ловим, как только браузер разрешит
+  let pausedAt = 0, relock = false;
+  setInterval(() => { if (document.pointerLockElement || !playing) relock = false; else if (relock && navigator.userActivation?.isActive) capture(); }, 300);
+  const resume = () => { play(); capture(); relock = true; };
+  $('#go').onclick = () => { play(); capture(); };
+  $('#other').textContent = YARD ? 'На остров' : 'Тренировочная площадка'; $('#other').hidden = false;
+  $('#other').onclick = () => { location.search = YARD ? '' : '?map=yard'; };
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement) noLock = false;
+    else if (playing) pause();
+  });
+  document.addEventListener('pointerlockerror', () => noLock = true);
+  canvas.addEventListener('mousedown', e => {
+    drag = true;
+    // левая кнопка — удар. Но если мышь ещё не захвачена, первый клик только захватывает её
+    const ready = playing && (noLock || document.pointerLockElement);
+    if (home?.carry && ready) { if (e.button === 0) putThing(); if (e.button === 2) awayThing(); return; } // в лапах мебель: ставим её или убираем
+    if (e.button === 0 && ready) click();
+    if (e.button === 2 && ready) startSkill(); // правая кнопка — способность героя
+    if (playing && !document.pointerLockElement) capture(); // не вышло в прошлый раз — пробуем снова
+  });
+  addEventListener('mouseup', () => drag = false);
+  addEventListener('contextmenu', e => e.preventDefault()); // чтобы на правую кнопку не вылезало меню браузера
+  addEventListener('keydown', e => {
+    if (e.code !== 'Escape' || e.repeat || bag.open || trade.open) return;
+    if (atlas?.open) return atlas.show(false);
+    if (playing) { if (noLock || !document.pointerLockElement) pause(); }
+    else if (started && !menu.hidden && performance.now() - pausedAt > 250) { e.preventDefault(); resume(); } // второй раз Esc — снова играем
+  });
+  addEventListener('resize', () => { if (bag.open) renderer.render(scene, camera); if (talking) sellers.view(talking, camera); }); // окно поменяло размер, а игра стоит: рисуем кадр заново
+  // рюкзак на кнопку E. Пока он открыт, время в игре стоит, а мышка свободна
+  const openBag = on => { if (on) { playing = false; atlas?.show(false); home?.cancel(); release(); bag.show(true); if (document.pointerLockElement) document.exitPointerLock(); } else { bag.show(false); resume(); } };
+  // разговор с продавцом на кнопку F: игра стоит, камера смотрит на продавца, а кота на время прячем
+  let talking = null;
+  const openTrade = q => {
+    if (q) { playing = false; atlas?.show(false); release(); idle.stop(); talking = q; sellers.talk(q); trade.show(q, HEROES[hero].look); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away'); cat.group.visible = false; sellers.view(q, camera); if (document.pointerLockElement) document.exitPointerLock(); }
+    else { trade.show(null); sellers.talk(null); talking = null; for (const el of document.querySelectorAll('.away')) el.classList.remove('away'); cat.group.visible = true; resume(); }
+  };
+  const talkFrame = dt => { sellers.update(dt, me, camera.position); renderer.render(scene, camera); };
+  // блюда повара действуют не вечно: считаем, сколько секунд осталось
+  let boostText = '', resting = false; // resting — кот лежит дома на мягком
+  const countBoost = dt => {
+    const b = me.boost; for (const k in b) b[k] = me.ko > 0 ? 0 : max(0, b[k] - dt); const text = (resting && (me.hp < HEALTH || me.stamina < STAMINA) ? '<span>Отдых</span>' : '') + (b.speed > 0 ? `<span>Скорость: ${Math.ceil(b.speed)} с</span>` : '') + (b.power > 0 ? `<span class="power">Сила: ${Math.ceil(b.power)} с</span>` : ''); if (text !== boostText) $('#boosts').innerHTML = boostText = text; resting = false;
+  };
+  // подсказка внизу: кто или что рядом. beside — продавец, thing — вещь в своём доме, которую можно взять
+  let beside = null, thing = null, door = null, hint = ''; // door — кому можно отдать посылку
+  const lookAround = () => {
+    const free = playing && me.ko <= 0; beside = free && sellers ? sellers.near(me) : null; door = free && !home?.carry && mail ? mail.near(me, beside) : null; thing = free && !beside && home ? home.near(me) : null; let text = '';
+    if (home?.carry && playing) text = home.carry.no ? `<b class="no">${home.carry.no}</b><kbd>Правая кнопка</kbd>в рюкзак` : '<kbd>Левая кнопка</kbd>поставить<kbd>Колёсико</kbd>повернуть<kbd>Правая кнопка</kbd>в рюкзак';
+    else if (door) text = `<kbd>F</kbd>${door.who}: отдать посылку`; else if (beside) text = `<kbd>F</kbd>${beside.who.name}: поговорить`; else if (thing) text = `<kbd>F</kbd>${window.ITEMS[thing.kind].name}: взять`;
+    if (text !== hint) { hint = text; if (text) $('#hint').innerHTML = text; } $('#hint').hidden = !text;
+  };
+  /* ---------- свой дом: ставим, двигаем и убираем вещи ---------- */
+  const circles = () => BODY.map(([o, r]) => [me.x + sin(me.yaw) * o, me.z + cos(me.yaw) * o, r]);
+  function putThing() { const { kind, from, no } = home.carry; if (no) { toast(no); return; } if (!from && !bag.take(kind)) { home.cancel(); return; } home.put(); dust(me.x + sin(me.yaw) * .9, me.y, me.z + cos(me.yaw) * .9, 6, .6); }
+  function awayThing() { const { kind, from } = home.carry; if (from && bag.space(kind) < 1) { toast('В рюкзаке нет места'); home.cancel(); return; } home.away(); if (from) { bag.add(kind); toast(`${window.ITEMS[kind].name}: в рюкзаке`); } }
+  addEventListener('keydown', e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (trade.open) { if (e.code === 'KeyF' || e.code === 'Escape') { e.preventDefault(); openTrade(null); } return; }
+    if (e.code === 'KeyM' && playing && atlas) return atlas.show(!atlas.open);
+    if (e.code === 'KeyF' && playing && door) { const q = mail.give(); if (beside) sellers.nod(beside); dust(q.x, q.y + .2, q.z, 8, .8); return; }
+    if (e.code === 'KeyF' && playing && beside) return openTrade(beside);
+    if (e.code === 'KeyF' && playing && thing) { attack = null; again = false; idle.stop(); return home.start(thing.kind, thing); }
+    if (bag.open && (e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); openBag(false); }
+    else if (e.code === 'KeyE' && playing) { if (me.ko > 0) return; openBag(true); }
+  });
+  addEventListener('mousemove', e => {
+    if (!playing || !(document.pointerLockElement || drag || relock)) return;
+    camYaw -= clamp(e.movementX, -200, 200) * .0026;
+    camPitch = clamp(camPitch + clamp(e.movementY, -200, 200) * .0022, -.25, 1.25);
+  });
+
+  /* ---------- атака ---------- */
+  // attack — удар, который идёт прямо сейчас. again — игрок уже кликнул ещё раз.
+  // rest — сколько секунд передышки осталось.
+  // combo — счётчик ударов подряд, sinceHit — сколько секунд кот не бьёт.
+  let combo = 0, sinceHit = 9;
+  const strikes = window.makeStrikes(T, scene, effects, (x, z, y) => floorAt(x, z, y)), pawAt = new T.Vector3();
+  // какой сейчас удар: зависит от перчаток. На левой, железной лапе Когтя перчатки нет, поэтому она всегда бьёт как железная
+  const styleOf = (paw, both) => { const look = HEROES[hero].look, kind = bag.worn[look]; return !kind ? '' : !both && paw === 'L' && window.WEARERS[look].one ? 'iron' : window.ITEMS[kind].metal; };
+  let attack = null, again = false, rest = 0, nextPaw = 'R', shake = 0;
+  function startAttack() {
+    // считаем удары подряд: каждый третий — с разворотом. Для него нужны силы
+    if (sinceHit > COMBO_WAIT || !me.ground) combo = 0;
+    if (me.ground) combo++;
+    const spin = combo >= 3 && me.stamina >= COMBO_COST;
+    if (combo >= 3) combo = 0;
+    const cost = spin ? COMBO_COST : me.ground ? ATTACK_COST : JUMP_ATTACK_COST;
+    attack = { p: 0, paw: nextPaw, both: !me.ground, spin, tired: me.stamina < cost, time: spin ? COMBO_TIME : ATTACK_TIME, hitAt: spin ? .6 : ATTACK_HIT, done: false };
+    attack.style = styleOf(attack.paw, attack.both || spin); attack.move = window.STRIKES[attack.style].move;
+    me.stamina = max(0, me.stamina - cost);
+    nextPaw = nextPaw === 'R' ? 'L' : 'R'; again = false;
+    const go = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD;
+    attack.room = null; // сколько места перед котом: чтобы след от когтей не прятался в ящике
+    attack.yaw = go ? null : camYaw + PI; // стоим — повернуться туда, куда смотрит камера
+    // противник рядом и примерно впереди? Тогда сам поворачиваемся к ближайшему
+    let close = 2;
+    for (const [x, z, alive] of [[target.box.x0 + .24, target.box.z0 + .24, target.state === 'стоит'], ...mob.filter(q => !q.person || wanted?.stars).map(q => [q.at.x, q.at.z, q.alive])]) { // мирных жителей сам не бьёт: только если целишься
+      const tx = x - me.x, tz = z - me.z, aim = Math.atan2(tx, tz);
+      if (!go && alive && hypot(tx, tz) < close && abs(wrap(aim - camYaw - PI)) < 1.3) { close = hypot(tx, tz); attack.yaw = aim; }
+    }
+    if (me.ground && !go) { me.vx += sin(attack.yaw) * 2.4; me.vz += cos(attack.yaw) * 2.4; } // маленький выпад вперёд
+  }
+  // Клик: бьём сразу или, если лапа ещё занята, запоминаем один удар на потом
+  function click() { if (me.ko > 0) return; if (attack || rest > 0 || dash.left > 0) again = true; else startAttack(); }
+  function moveAttack(dt) {
+    strikes.hide();
+    if (dash.left > 0) return;
+    sinceHit = attack ? 0 : sinceHit + dt;
+    if (!attack) { rest = max(0, rest - dt); if (again && rest === 0) startAttack(); else return; }
+    attack.p += dt / attack.time;
+    if (!attack.done && attack.p >= attack.hitAt) { attack.done = true; if (attack.spin) { dust(me.x + sin(me.yaw) * .5, me.y, me.z + cos(me.yaw) * .5, 10, 1.3); shake = 1.2; if (attack.style === 'ember') strikes.circle(me.x, me.y, me.z); } tryHit(); }
+    if (attack.p >= 1) { attack = null; rest = ATTACK_PAUSE; return; }
+    if (attack.room === null && attack.p > .22) { const h = findHit(); attack.room = h ? clamp((h.t - .05) / .9, .62, 1) : 1; }
+    const room = attack.room ?? 1;
+    if (attack.p > .2 && attack.p < .75) for (const paw of attack.both || attack.spin ? ['L', 'R'] : [attack.paw]) if (attack.style !== 'ember' || paw === 'R' || !window.WEARERS[HEROES[hero].look].one) { cat.paw(paw, pawAt); strikes.trail(attack.style, pawAt.x, pawAt.y, pawAt.z, dt); }
+    if (attack.spin) { if (attack.p > .12) strikes.show(attack.style, true, clamp((attack.p - .12) / .62, 0, 1), 1, room); }
+    else if (attack.p > .24 && attack.p < .85) strikes.show(attack.style, false, clamp((attack.p - .24) / .55, 0, 1), attack.paw === 'L' ? 1 : -1, room);
+  }
+
+  /* ---------- здоровье героя ---------- */
+  // calm — сколько секунд никто не бил, safe — сколько ещё нельзя ударить снова, ko — сколько ещё лежать без сил
+  const painAt = new T.Vector3(); let pain = 0;
+  function loseHealth(amount, from = '') { // from: 'ice' — холод, 'fire' — огонь: такой урон без красной вспышки и толчка
+    amount = Math.ceil(amount); me.hp = max(0, me.hp - amount); me.calm = 0;
+    if (!from) { pain = 1; shake = max(shake, 1.1); cat.hurt(Math.random() < .5 ? 1 : -1); }
+    targetBar.number(amount, painAt.set(me.x, me.y + 1, me.z), camera, false, from || 'mine');
+    if (me.hp === 0) { me.ko = KO_TIME; attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
+    idle.stop(); // больно — не до отдыха
+  }
+  // Кто-то ударил героя. Во время рывка и полсекунды после удара урон не проходит.
+  // Если включён щит, отвечаем 'щит': тот, кто ударил, сам замёрзнет
+  function hurt(amount, x, z, push) {
+    if (shield.left > 0 && me.ko <= 0) { shieldView.hit(-x, -z); shake = max(shake, .45); return 'щит'; }
+    if (me.ko > 0 || me.safe > 0 || dash.left > 0) return false;
+    me.safe = .5; me.vx += x * push; me.vz += z * push; loseHealth(amount); return true;
+  }
+  // где герой приходит в себя: перед дверью ближайшей «Лапы помощи», мордочкой к ней. На площадке больницы нет, там — в середине
+  const CURE = 10; // сколько искр берёт доктор за лечение
+  function wakeUp() {
+    const list = world.rooms ? world.rooms.rooms.filter(R => R.shop === 'ЛАПА ПОМОЩИ') : []; if (!list.length) return [...START, 0];
+    const far = R => hypot(R.S.x - me.x, R.S.z - me.z), S = list.reduce((a, b) => far(a) < far(b) ? a : b).S, [x, z] = S.world(2.3, 6), cost = min(CURE, purse.have);
+    if (cost > 0) purse.add(-cost); setTimeout(() => toast(cost > 0 ? `Доктор Бинтик тебя вылечил! Лечение стоило ${cost} ${purse.word(cost)}` : 'Доктор Бинтик вылечил тебя бесплатно'), 500);
+    world.layer?.(999); return [x, floorAt(x, z, land(x, z) + 1), z, S.turn * PI / 2];
+  }
+  function health(dt) {
+    me.calm += dt; me.safe = max(0, me.safe - dt); pain = max(0, pain - dt * 2.2);
+    if (me.ko > 0) {
+      me.ko -= dt;
+      if (me.ko <= 0) { // очнулся у больницы с полным здоровьем
+        const [x, y, z, turn] = wakeUp();
+        Object.assign(me, { cold: 0, burn: 0, ko: 0, hp: HEALTH, stamina: STAMINA, x, y, z, vx: 0, vy: 0, vz: 0, yaw: turn + PI, ground: true, calm: 99, safe: 2 });
+        camYaw = turn; camPitch = .26; camY = y; pain = 0;
+      }
+    } else if (me.hp < HEALTH && heal.has(me.x, me.y, me.z)) { // зашёл в зелёный круг — здоровье сразу полное
+      const back = Math.ceil(HEALTH - me.hp); me.hp = HEALTH; pain = 0; heal.flash();
+      targetBar.number(-back, painAt.set(me.x, me.y + 1, me.z), camera);
+    } else if (home?.resting(me) && hypot(me.vx, me.vz) < .4 && !attack) { me.hp = min(HEALTH, me.hp + REST_HEAL * dt); me.stamina = min(STAMINA, me.stamina + REST_BACK * dt); resting = true; }
+    else if (me.calm > HEAL_WAIT) me.hp = min(HEALTH, me.hp + HEAL * dt);
+    $('#pain').style.opacity = me.ko > 0 ? .75 : pain * .8;
+    $('#black').style.opacity = me.ko > 0 ? clamp((.7 - me.ko) / .5, 0, 1) : 0; // перед возвращением экран темнеет
+    $('#ko').hidden = me.ko <= 0;
+  }
+
+  /* ---------- рывок ---------- */
+  // left — сколько ещё длится рывок, wait — сколько ещё перезаряжается, x и z — куда летим
+  // Ледяной щит: left — сколько ещё держится, wait — сколько ещё перезаряжается
+  const shield = { left: 0, wait: 0 }, shieldView = window.makeShield(T, scene);
+  function startShield() {
+    if (shield.left > 0 || shield.wait > 0 || me.ko > 0) return;
+    if (me.stamina < SHIELD_COST) { toast(`Мало сил: для щита нужно ${SHIELD_COST} энергии`); return; }
+    shield.left = SHIELD_TIME; me.stamina -= SHIELD_COST; cat.land(5); dust(me.x, me.y + .1, me.z, 14, 1.6, '#e8f7ff');
+  }
+  function meltShield() { if (shield.left > 0) { shield.left = 0; shield.wait = SHIELD_WAIT; } }
+  function moveShield(dt, time) {
+    if (shield.left > 0) { if (shield.left <= dt) meltShield(); else shield.left -= dt; } else shield.wait = max(0, shield.wait - dt);
+    shieldView.update(dt, time, me.x, me.y, me.z, max(-20, floorUnder(me.y + .1)), shield.left);
+  }
+  // Невидимость: left — сколько ещё не видно, wait — сколько ещё перезаряжается, k — насколько растворился (0…1)
+  const hide = { left: 0, wait: 0, k: 0 };
+  function startHide() {
+    if (hide.left > 0 || hide.wait > 0 || me.ko > 0) return;
+    if (me.burn > 0) { toast('Огонь выдаёт Алекса! Сначала потуши его'); return; }
+    if (me.stamina < HIDE_COST) { toast(`Мало сил: для невидимости нужно ${HIDE_COST} энергии`); return; }
+    hide.left = HIDE_TIME; me.stamina -= HIDE_COST; attack = null; again = false; // начатый удар отменяем, а то он сразу выдаст Алекса
+    dust(me.x, me.y + .25, me.z, 14, 1.3, '#26303a');
+  }
+  function endHide() { if (hide.left > 0) { hide.left = 0; hide.wait = HIDE_WAIT; dust(me.x, me.y + .25, me.z, 10, 1, '#26303a'); } }
+  function moveHide(dt, time) {
+    if (hide.left > 0) { if (hide.left <= dt || me.burn > 0) endHide(); else hide.left -= dt; } else hide.wait = max(0, hide.wait - dt);
+    hide.k = near(hide.k, hide.left > 0 ? 1 : 0, hide.left > 0 ? 7 : 12, dt); if (hide.k < .01) hide.k = 0;
+    const soon = hide.left > 0 && hide.left < .9 ? .3 * (.5 + .5 * sin(time * 22)) : 0; // скоро станет видно — мерцает
+    cat.ghost(hide.k * (1 - soon)); $('#shade').style.opacity = hide.k;
+  }
+  // Мышка-бомба: toss — бросок, который идёт прямо сейчас, wait — сколько ещё собирать новую
+  const mouse = window.makeMouse(T, scene), bomb = { wait: 0, toss: null };
+  function startMouse() {
+    if (bomb.toss || bomb.wait > 0 || mouse.flying || me.ko > 0 || attack) return;
+    if (me.stamina < MOUSE_COST) { toast(`Мало сил: для мышки нужно ${MOUSE_COST} энергии`); return; }
+    idle.stop(); me.stamina -= MOUSE_COST; bomb.wait = MOUSE_WAIT; bomb.toss = { p: 0, yaw: camYaw + PI, foe: null, done: false };
+    // помогаем прицелиться: если противник почти на линии броска, кидаем точно в него
+    let best = .4;
+    for (const [foe, x, z, alive] of [[target, target.top.x, target.top.z, target.state === 'стоит'], ...mob.map(q => [q, q.at.x, q.at.z, q.alive])]) {
+      const dx = x - me.x, dz = z - me.z, a = Math.atan2(dx, dz), off = abs(wrap(a - bomb.toss.yaw)); if (alive && off < best && hypot(dx, dz) < 9) { best = off; bomb.toss.foe = foe; }
+    }
+  }
+  // врезалась ли мышка во что-нибудь
+  function crash(x, y, z) {
+    if (y < -6 || y < land(x, z) + .05) return true; // улетела с площадки или упала на землю
+    for (const b of close(x, z)) if (y > (b.ramp ? topAt(b, x, z) - .2 : b.y0) - .06 && y < topAt(b, x, z) + .06 && inside(b, x, z, .07)) return true;
+    return mob.some(q => q.alive && y > q.at.y - .2 && y < q.at.y + 1.15 && q.circles().some(([a, b, r]) => hypot(a - x, b - z) < r + .1));
+  }
+  function boom(x, y, z) {
+    const f = floorAt(x, z, y + .2); mouse.boom(x, y, z, f > -9 ? f : y - 50, MOUSE_RADIUS); shake = max(shake, 2.2 * clamp(1.3 - hypot(x - me.x, z - me.z) / 9, .2, 1));
+    for (const foe of [...mob, target]) {
+      const at = foe.chest, l = hypot(at.x - x, at.z - z), far = max(0, l - .3); if (far > MOUSE_RADIUS || abs(at.y - y) > 2) continue;
+      const damage = Math.round(MOUSE_DAMAGE * mix(1, .5, far / MOUSE_RADIUS)), d = l > .05 ? [(at.x - x) / l, (at.z - z) / l] : [sin(me.yaw), cos(me.yaw)];
+      if (foe.hit(damage, d, true)) targetBar.number(damage, at, camera, true);
+    }
+  }
+  function moveMouse(dt, time) {
+    const q = bomb.toss; bomb.wait = max(0, bomb.wait - dt);
+    if (q) {
+      q.p += dt / TOSS_TIME; const at = q.foe && q.foe.chest, yaw = at ? Math.atan2(at.x - me.x, at.z - me.z) : q.yaw; me.yaw += wrap(yaw - me.yaw) * (1 - exp(-22 * dt));
+      if (!q.done && q.p > .36) {
+        q.done = true; const s = sin(yaw), c = cos(yaw), p = [me.x + s * .62 + c * .1, me.y + .75, me.z + c * .62 - s * .1];
+        let v = MOUSE_SPEED, up = clamp(3.2 - (camPitch - .26) * 7, -3, 7);
+        if (at) { const far = max(.2, hypot(at.x - p[0], at.z - p[2])), t = clamp(far / v, .12, 1.2); v = far / t; up = (at.y - .35 - p[1]) / t + 6.5 * t; } // чтобы долетела точно в цель
+        mouse.toss(p, [s * v, up, c * v], crash, boom);
+      }
+      if (q.p >= 1 || me.ko > 0) bomb.toss = null;
+    }
+    mouse.update(dt, time);
+  }
+  /* ---------- бездействие: Shift ---------- */
+  // free — может ли мышка тут пробежать: пол на той же высоте и нет ящика
+  const inZone = (x, z) => YARD && x > ZONE.x0 && x < ZONE.x1 && z > ZONE.z0 && z < ZONE.z1;
+  const idle = window.makeIdle(T, scene, { mouse, floor: (x, z, y) => YARD ? y : floorAt(x, z, y + .4), free: (x, z) => abs(floorAt(x, z, me.y + (YARD ? .1 : .4)) - me.y) < (YARD ? .06 : .3) && !close(x, z).some(b => b.y0 < me.y + .3 && b.y1 > me.y + .1 && inside(b, x, z, .16)),
+    // Алексу нельзя прыгать к краю, к костру, в холод и к псу. Но если он уже в такой зоне, то внутри неё можно
+    safe: (x, z) => idle.free(x, z) && hypot(x - fire.x, z - fire.z) > 1.4 && cold.has(x, me.y, z) === cold.has(me.x, me.y, me.z) && inZone(x, z) === inZone(me.x, me.z) }); let idleYaw = 0;
+  const busy = () => keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || attack || bomb.toss || dash.left > 0 || me.ko > 0 || me.burn > 0 || !me.ground || hypot(me.vx, me.vz) > 1.5;
+  function startIdle() { if (idle.on) idle.stop(); else if (!busy()) { idle.start(HEROES[hero].idle); idleYaw = camYaw + .25; } } // поворачивается к нам мордочкой
+  function moveIdle(dt) {
+    if (idle.on && busy()) idle.stop();
+    if (idle.on && idle.time < (HEROES[hero].idle === 'sun' ? .3 : 1.2)) me.yaw += wrap(idleYaw - me.yaw) * (1 - exp(-6 * dt));
+    const pose = idle.update(dt, cat, me, HEROES[hero].size); return bomb.toss ? window.tossPose(bomb.toss.p) : pose;
+  }
+  const SKILLS = { dash: startDash, shield: startShield, mouse: startMouse, hide: startHide }, startSkill = () => SKILLS[HEROES[hero].skill]();
+  function skillBar() { // третья полоска: у каждого героя своя способность
+    const skill = HEROES[hero].skill, ice = skill === 'shield'; $('#dash b').textContent = { dash: 'Рывок', shield: 'Щит', mouse: 'Мышка', hide: 'Тень' }[skill]; $('#dash').classList.toggle('ice', ice); $('#dash').classList.toggle('gold', skill === 'mouse'); $('#dash').classList.toggle('shadow', skill === 'hide');
+    if (skill === 'mouse') showBar('#dash', MOUSE_WAIT - bomb.wait, MOUSE_WAIT, bomb.wait > 0 ? Math.ceil(bomb.wait) + ' с' : 'готова');
+    else if (skill === 'hide') { if (hide.left > 0) showBar('#dash', hide.left, HIDE_TIME, Math.ceil(hide.left) + ' с'); else showBar('#dash', HIDE_WAIT - hide.wait, HIDE_WAIT, hide.wait > 0 ? Math.ceil(hide.wait) + ' с' : 'готова'); }
+    else if (!ice) showBar('#dash', DASH_WAIT - dash.wait, DASH_WAIT, dash.wait > 0 ? Math.ceil(dash.wait) + ' с' : 'готов');
+    else if (shield.left > 0) showBar('#dash', shield.left, SHIELD_TIME, Math.ceil(shield.left) + ' с');
+    else showBar('#dash', SHIELD_WAIT - shield.wait, SHIELD_WAIT, shield.wait > 0 ? Math.ceil(shield.wait) + ' с' : 'готов');
+  }
+  const dash = { left: 0, wait: 0, x: 0, z: 0, glow: 0 };
+  function startDash() {
+    if (dash.left > 0 || dash.wait > 0 || me.ko > 0) return;
+    if (me.stamina < DASH_COST) { toast(`Мало сил: для рывка нужно ${DASH_COST} энергии`); return; }
+    const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), l = hypot(f, r);
+    // держишь клавишу — летим туда, не держишь — туда, куда смотрит кот
+    dash.x = l ? (-sin(camYaw) * f + cos(camYaw) * r) / l : sin(me.yaw); dash.z = l ? (-cos(camYaw) * f - sin(camYaw) * r) / l : cos(me.yaw);
+    dash.left = DASH_TIME; dash.wait = DASH_WAIT; me.stamina -= DASH_COST;
+    attack = null; again = false; rest = 0; // рывок прерывает удар
+    if (me.ground) dust(me.x, me.y, me.z, 8, .9);
+  }
+
+  // Пускаем три луча вперёд из груди: прямо и чуть в стороны. Берём ближайшее попадание.
+  function findHit() {
+    let best = null;
+    for (const side of [0, -.35, .35]) for (const up of attack.both ? [.5, .28, 0] : [.5, .28]) {
+      const a = me.yaw + side, o = [me.x, me.y + up, me.z], d = [sin(a), 0, cos(a)];
+      for (const b of close(me.x + d[0] * .6, me.z + d[2] * .6)) {
+        if (b.ice || b.y1 - b.y0 < .5 || o[1] < b.y0 || o[1] > b.y1 || b.x1 - b.x0 > (YARD ? 9 : 14)) continue;
+        let t = -1, n = null;
+        if (b.r) { // круглая стена: ищем, где луч входит в круг
+          const cx = o[0] - b.cx, cz = o[2] - b.cz, k = cx * d[0] + cz * d[2], q = k * k - cx * cx - cz * cz + b.r * b.r; if (q < 0) continue;
+          t = -k - Math.sqrt(q); if (t < 0 || t > ATTACK_REACH) continue; const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
+          if (!best || t < best.t - .05) best = { t, n: [(x - b.cx) / b.r, 0, (z - b.cz) / b.r], box: b, p: [x, o[1], z] }; continue;
+        }
+        for (const [k, lo, hi] of [[0, b.x0, b.x1], [2, b.z0, b.z1]]) if (abs(d[k]) > 1e-6) {
+          const q = ((d[k] > 0 ? lo : hi) - o[k]) / d[k]; if (q > t) { t = q; n = [0, 0, 0]; n[k] = -Math.sign(d[k]); }
+        }
+        const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
+        if (t < 0 || t > ATTACK_REACH || !inside(b, x, z, .001)) continue;
+        if (!best || t < best.t - .05) best = { t, n, box: b, p: [x, o[1], z] };
+      }
+    }
+    // собака — не ящик: проверяем расстояние до неё и то, что она впереди
+    for (const foe of mob) if (foe.alive && abs(foe.at.y - me.y) < 1.1) for (const [x, z, r] of foe.circles()) {
+      const dx = x - me.x, dz = z - me.z, l = hypot(dx, dz) || 1e-6, t = max(.1, l - r);
+      if (t < ATTACK_REACH && abs(wrap(Math.atan2(dx, dz) - me.yaw)) < 1.05 && (!best || t < best.t)) best = { t, foe, n: [-dx / l, 0, -dz / l], p: [me.x + dx / l * t, me.y + .6, me.z + dz / l * t] };
+    }
+    return best;
+  }
+  function tryHit() {
+    const best = findHit();
+    if (!best) return;
+    const strong = attack.both || attack.spin, style = attack.style; strikes.burst(style, best.p, best.n, strong); if (style === 'leather') dust(best.p[0], best.p[1] - .1, best.p[2], strong ? 9 : 5, 1.2, '#efe2c8');
+    if (best.foe || best.box === target.box) {
+      const foe = best.foe || target, full = attack.both ? JUMP_DAMAGE : attack.spin ? COMBO_DAMAGE : DAMAGE, sneak = hide.left > 0, damage = Math.ceil(full * (HEROES[hero].power || 1) * (me.boost.power > 0 ? window.BOOST.power : 1) * bag.power(HEROES[hero].look) * (sneak ? HIDE_POWER : 1) / (attack.tired ? 2 : 1)); // без сил бьём вдвое слабее
+      if (foe.hit(damage, [sin(me.yaw), cos(me.yaw)], attack.spin || sneak, sneak)) targetBar.number(damage, foe.chest, camera, strong || sneak);
+      if (style === 'ember') ignite(foe);
+      endHide(); // ударил — и его заметили
+      chipsFly(best.p, best.n, best.foe ? '#b98548' : '#e3c063'); shake = attack.both || attack.spin ? 1.5 : 1; return;
+    }
+    scratch(best.p, best.n, best.box, attack.paw === 'L' ? -1 : 1, style === 'ember'); chipsFly(best.p, best.n); shake = 1;
+  }
+
+  /* ---------- герои: колёсиком переключаемся только на открытых ---------- */
+  // Здоровье и энергия у героев общие, поэтому переключением нельзя вылечиться.
+  let toastTimer = 0, wheelAt = 0;
+  const toast = text => { const t = $('#toast'); t.textContent = text; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); };
+  const bar = () => $('#heroes').innerHTML = HEROES.map((h, i) => `<li class="${i === hero ? 'now' : ''} ${h.cat ? '' : 'shut'}">${h.name}${h.cat ? '' : '<small>закрыт</small>'}</li>`).join('');
+  bar();
+  function choose(i) {
+    if (i === hero || !HEROES[i].cat || me.ko > 0) return;
+    endHide(); hide.k = 0; cat.ghost(0); meltShield(); idle.stop(); bomb.toss = null; // щит умеет держать только Пурга, а мышка есть только у Когтя
+    hero = i; cat = HEROES[i].cat; bar();
+    for (const h of HEROES) if (h.cat) h.cat.group.visible = h.cat === cat;
+    $('#ko').textContent = HEROES[i].name + ' без сил…';
+    dust(me.x, me.y + .3, me.z, 12, 1, HEROES[i].dust); // облачко в момент превращения
+  }
+  addEventListener('wheel', e => {
+    e.preventDefault();
+    if (!playing || abs(e.deltaY) < 2 || performance.now() - wheelAt < 200) return;
+    wheelAt = performance.now(); if (home?.carry) return home.turn(e.deltaY > 0 ? 1 : -1);
+    const step = e.deltaY > 0 ? 1 : HEROES.length - 1;
+    let i = hero;
+    do i = (i + step) % HEROES.length; while (!HEROES[i].cat);
+    choose(i);
+  }, { passive: false });
+
+  /* ---------- полоски здоровья и энергии внизу экрана ---------- */
+  // Полоски только показывают числа me.hp и me.stamina. Поменяется число — поменяется и полоска.
+  const showBar = (id, value, full, text = Math.ceil(value)) => {
+    const bar = $(id), part = clamp(value / full, 0, 1) * 100 + '%';
+    if (bar.dataset.now === part + text) return; // ничего не изменилось, перерисовывать незачем
+    bar.dataset.now = part + text; bar.querySelector('s').style.width = part; bar.querySelector('em').textContent = text;
+  };
+
+  /* ---------- физика ---------- */
+  // кот длинный, поэтому это три круга: зад, середина и голова
+  const BODY = [[0, .24], [-.3, .2], [.42, .2]], TALL = .95, STEP = .14;
+  const topAt = (b, x, z) => { if (!b.ramp) return b.y1; const [alongX, h0, h1] = b.ramp; return mix(h0, h1, clamp(alongX ? (x - b.x0) / (b.x1 - b.x0) : (z - b.z0) / (b.z1 - b.z0), 0, 1)); }, // высота верха. У горки в каждом месте своя
+    inside = (b, x, z, r = 0) => b.r ? hypot(x - b.cx, z - b.cz) < b.r + r : x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r;
+  function floorAt(x, z, y) { // самая высокая опора под точкой, но не выше y
+    let f = land(x, z);
+    for (const b of close(x, z)) { const t = topAt(b, x, z); if (t <= y && t > f && inside(b, x, z)) f = t; }
+    return f;
+  }
+  function floorUnder(y) {
+    const s = sin(me.yaw), c = cos(me.yaw);
+    let f = land(me.x, me.z); // на склоне высоту земли берём под серединой кота, а крыши и ящики — под всеми лапами
+    for (const o of [.24, 0, -.26]) { const x = me.x + s * o, z = me.z + c * o; for (const b of close(x, z)) { const t = topAt(b, x, z); if (t <= y && t > f && inside(b, x, z)) f = t; } }
+    return f;
+  }
+  function pushOut(dt) {
+    let hit = false;
+    for (const [o, r] of BODY) for (const b of close(me.x, me.z)) {
+      if (b.thru || b.y1 <= me.y + STEP || b.y0 >= me.y + TALL) continue; // сквозь полку (thru) можно пролететь снизу
+      const x = me.x + sin(me.yaw) * o, z = me.z + cos(me.yaw) * o;
+      if (b.ramp) { const t = topAt(b, x, z); if (t <= me.y + .36 || t - .2 >= me.y + TALL) continue; } // по горке идём, а не упираемся в неё
+      let dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1), d = hypot(dx, dz), push;
+      if (b.r) { dx = x - b.cx; dz = z - b.cz; const l = hypot(dx, dz) || 1e-6; d = l - b.r; if (d >= r) continue; push = r - d; dx /= l; dz /= l; }
+      if (d >= r) continue;
+      if (b.r) { /* круглая стена: уже посчитали */ } else if (d > 1e-6) { push = r - d; dx /= d; dz /= d; }
+      else { // круг оказался внутри ящика: выходим через ближайшую сторону
+        const side = [[x - b.x0, -1, 0], [b.x1 - x, 1, 0], [z - b.z0, 0, -1], [b.z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+        push = side[0] + r; dx = side[1]; dz = side[2];
+      }
+      if (o) push = min(push, 9 * dt);
+      me.x += dx * push; me.z += dz * push;
+      const into = me.vx * dx + me.vz * dz;
+      if (into < 0) { if (into < -hypot(me.vx, me.vz) * .75) hit = true; me.vx -= into * dx; me.vz -= into * dz; }
+    }
+    return hit;
+  }
+  /* ---------- земля острова: склоны и вода ---------- */
+  const DEEP = .3;          // глубже этого кот в воду не пойдёт (в метрах)
+  const OFF_TRAIL = 8;      // на сколько метров вверх можно забраться по горе без тропы
+  let base = 0, baseAt = [1e9, 0], moved = true, slipTime = 0; // base — высота, на которой кот сошёл с тропы
+  let dryAt = [START[0], START[2]], dryWait = 0, wetToast = 0;
+  // насколько крутой склон держит лапы прямо сейчас: чем выше кот залез без тропы, тем хуже
+  const grips = (x, z) => mix(world.hold(x, z), .12, clamp((land(x, z) - base) / OFF_TRAIL * 2 - 1, 0, 1)), slippery = (x, z) => land(x, z) - base > OFF_TRAIL * .4 && hypot(...world.slope(x, z)) > grips(x, z); // невысоко прыгать можно, иначе из ямы не выбраться
+  const touch = () => { if (moved || world.onPath(me.x, me.z)) base = me.y; else base = min(base, me.y); moved = false; }; // лапы коснулись земли
+  function walkLand(dt, ox, oz) {
+    dryWait -= dt; wetToast -= dt; const h = land(me.x, me.z);
+    if (me.ground && dryWait < 0 && floorAt(me.x, me.z, me.y + .1) > .35) { dryWait = .5; dryAt = [me.x, me.z]; } // запоминаем последнее сухое место
+    me.slip = false; if (h > .6 && !me.ground && h < me.y) return;
+    if (hypot(ox - baseAt[0], oz - baseAt[1]) > 3) moved = true; baseAt = [me.x, me.z]; if (me.ground) touch(); // moved — кота перенесло в другое место
+    const STEEP = grips(me.x, me.z), [gx, gz] = world.slope(me.x, me.z), steep = hypot(gx, gz) || 1e-6, nx = gx / steep, nz = gz / steep, onLand = me.ground && me.y < land(ox, oz) + .12;
+    const stop = dir => { const go = ((me.x - ox) * nx + (me.z - oz) * nz) * dir, v = (me.vx * nx + me.vz * nz) * dir; if (go > 0) { me.x -= nx * go * dir; me.z -= nz * go * dir; } if (v > 0) { me.vx -= nx * v * dir; me.vz -= nz * v * dir; } }; // не пускаем вверх (1) или вниз (−1) по склону
+    // прыгнул в скалу: дальше неё не пускаем. Раньше игра сама поднимала кота на высоту скалы, и по стене можно было «допрыгать» до вершины
+    if (!me.ground && h > me.y && steep > STEEP) { stop(1); if (land(me.x, me.z) > me.y) { me.x = ox; me.z = oz; } }
+    if (onLand && steep > STEEP) { stop(1); const k = min(6, 1.2 + (steep - STEEP) * 9) * dt; me.x -= nx * k; me.z -= nz * k; me.slip = slippery(me.x, me.z); me.sprint = false; if ((slipTime += dt) > .7 && wetToast < 0) { wetToast = 8; toast('Слишком круто и скользко! Иди по тропе'); } } else if (onLand) slipTime = 0; // слишком круто: съезжает и оттолкнуться не может
+    if (onLand && h < -DEEP) { stop(-1); me.x += nx * dt * 1.4; me.z += nz * dt * 1.4; if (wetToast < 0) { wetToast = 6; toast('Дальше глубоко! Коты не любят плавать'); } }
+    if (!me.ground && me.y < -.2 && h < -DEEP - .1) { // упал в глубокую воду: выбирается на сухое место
+      dust(me.x, 0, me.z, 18, 2, '#e4f5fb'); shake = .6; me.sprint = false; dash.left = 0; Object.assign(me, { x: dryAt[0], z: dryAt[1], vx: 0, vy: 0, vz: 0, burn: 0 });
+      me.y = floorAt(me.x, me.z, 60 > me.y ? max(land(me.x, me.z) + 2, 2) : 2); me.ground = true; camY = me.y; dust(me.x, me.y + .3, me.z, 12, 1.2, '#cfeaf5'); toast('Плюх! Мокрый кот вернулся на берег');
+    }
+  }
+  /* ---------- вода: брызги, круги и мокрая шерсть ---------- */
+  const WADE_SLOW = .72, WET_TIME = 6; // во сколько раз в воде медленнее и сколько секунд с кота капает
+  let paddle = 0, drip = 0, bathed = false;
+  function moveWater(dt) {
+    if (!world.water) return; const sea = world.water(me.x, me.z, me.y), deep = max(0, sea - me.y), was = me.wade, speed = hypot(me.vx, me.vz); me.wade = deep;
+    if (deep > .06) {
+      if (was <= .06) { const hard = min(1, .35 + abs(me.fell) * .11 + speed * .05); world.drops.burst(me.x, sea, me.z, Math.round(8 + 34 * hard), 1.4 + 2.2 * hard, sea, .3); world.fount.poke(me.x, me.z, .55, -.5 * hard); } // плюх!
+      if (me.burn > 0) { me.burn = 0; dust(me.x, me.y + .5, me.z, 14, .8, '#e8eef0'); toast('Пшшш! Вода потушила огонь'); }
+      else if (!bathed && sea > 1) { bathed = true; toast('Плюх! В фонтане можно купаться'); }
+      if (me.ground && speed > .5 && (paddle -= dt * speed) < 0) { paddle = .55; world.drops.burst(me.x + sin(me.yaw) * .3, sea, me.z + cos(me.yaw) * .3, me.sprint ? 7 : 4, .7 + speed * .22, sea, .2); }
+      for (const [o, r] of BODY) world.fount.poke(me.x + sin(me.yaw) * o, me.z + cos(me.yaw) * o, r + .08, -min(.05, speed * .011) - .002);
+      me.wet = WET_TIME;
+    } else if (me.wet > 0) { me.wet -= dt; if ((drip -= dt) < 0) { drip = .05 + .3 * (1 - me.wet / WET_TIME); const o = Math.random() - .5; world.drops.burst(me.x + sin(me.yaw) * o, me.y + .3, me.z + cos(me.yaw) * o, 1, .15, me.y, .12); } } // вылез — с шерсти капает
+    me.fell = me.vy;
+    for (const B of [world.balls, home?.balls]) B?.update(dt, { x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz, dir: [sin(me.yaw), cos(me.yaw)], hit: !!attack && attack.p > .25 && attack.p < .75, circles: BODY.map(([o, r]) => [me.x + sin(me.yaw) * o, me.z + cos(me.yaw) * o, r]) });
+  }
+  function physics(dt) {
+    world.layer?.(me.y); // в пещере под лапами пол, а не крыша горы
+    // куда хочет игрок: вперёд — это туда, куда смотрит камера
+    const on = me.ko > 0 ? 0 : 1; // без сил кнопки не работают
+    const f = on * ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)), r = on * ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)), l = hypot(f, r) || 1;
+    const wx = (-sin(camYaw) * f + cos(camYaw) * r) / l, wz = (-cos(camYaw) * f - sin(camYaw) * r) / l, want = f || r;
+    if (f <= 0) me.sprint = false;
+    const pace = (me.sprint ? SPRINT : RUN) * (me.wade > .08 ? WADE_SLOW : 1) * HEROES[hero].speed * (me.boost.speed > 0 ? window.BOOST.speed : 1) * (1 - FROST_SLOW * iced()); // у каждого героя своя скорость, а лёд её уменьшает
+    const speed = want ? pace : 0, grip = me.ground ? (want ? 9 : 12) : (want ? 6 : 2.5);
+    const before = me.yaw, dashing = dash.left > 0;
+    dash.wait = max(0, dash.wait - dt);
+    if (dashing) {
+      dash.left -= dt; const v = dash.left > 0 ? DASH_SPEED : pace; // в конце тормозим до обычной скорости
+      me.vx = dash.x * v; me.vz = dash.z * v; me.yaw += wrap(Math.atan2(dash.x, dash.z) - me.yaw) * (1 - exp(-30 * dt));
+    } else { me.vx = near(me.vx, wx * speed, grip, dt); me.vz = near(me.vz, wz * speed, grip, dt); }
+    if (want && !dashing) me.yaw += wrap(Math.atan2(wx, wz) - me.yaw) * (1 - exp(-(me.ground ? 11 : 6) * dt));
+    if (attack && attack.yaw !== null && !want && me.ground) me.yaw += wrap(attack.yaw - me.yaw) * (1 - exp(-22 * dt));
+    me.turn = wrap(me.yaw - before) / dt;
+
+    // прыжок: прощаем нажатие чуть раньше или чуть позже, чем нужно
+    me.sinceJumpKey += dt; me.sinceGround = me.ground && !me.slip ? 0 : me.sinceGround + dt;
+    if (on && me.sinceJumpKey < .13 && me.sinceGround < .1) { me.vy = JUMP * (HEROES[hero].jump || 1); me.ground = false; me.stamina = max(0, me.stamina - JUMP_COST); me.sinceGround = me.sinceJumpKey = 9; dust(me.x, me.y, me.z, 4, .5); }
+
+    // энергия: ускорение тратит, отдых и обычный бег возвращают. В воздухе не меняется
+    if (me.ground && !dashing) {
+      if (me.sprint && hypot(me.vx, me.vz) > RUN) me.stamina -= SPRINT_COST * dt;
+      else if (!me.sprint && !attack) me.stamina += STAMINA_BACK * dt;
+      me.stamina = clamp(me.stamina, 0, STAMINA);
+      if (me.stamina === 0) me.sprint = false; // силы кончились: дальше бежим обычно
+    }
+
+    const ox = me.x, oz = me.z; me.x += me.vx * dt; me.z += me.vz * dt; if (world.ground) walkLand(dt, ox, oz);
+    // коты и собаки не проходят друг сквозь друга
+    if (dash.left <= 0) for (const foe of mob) if (foe.alive && !foe.still && abs(me.y - foe.at.y) < .85 && hypot(me.x - foe.at.x, me.z - foe.at.z) < 1.6) for (const [o, r] of BODY) for (const [x, z, q] of foe.circles()) {
+      const dx = me.x + sin(me.yaw) * o - x, dz = me.z + cos(me.yaw) * o - z, d = hypot(dx, dz) || 1e-6, over = r + q - d;
+      if (over > 0) { const k = min(over, 5 * dt) / d; me.x += dx * k * .6; me.z += dz * k * .6; if (!foe.room) { foe.at.x -= dx * k * .4; foe.at.z -= dz * k * .4; } }
+    }
+    world.keep?.(me);
+    const hit = pushOut(dt); world.rooms?.keep(me);
+    if (hit) { me.sprint = false; dash.left = 0; } // врезались — ускорение закончилось, как в Майнкрафте
+
+    const old = me.y;
+    if (me.ground) {
+      const fl = floorUnder(me.y + STEP);
+      if (fl > me.y - STEP) me.y = fl === land(me.x, me.z) && abs(fl - me.y) < .3 ? fl : near(me.y, fl, 25, dt); else { me.ground = false; me.vy = 0; }
+    } else {
+      if (dashing) me.vy = max(0, me.vy) * exp(-20 * dt); else me.vy -= GRAVITY * dt; // во время рывка не падаем
+      me.y += me.vy * dt;
+      if (me.vy > 0) for (const b of close(me.x, me.z)) if (!b.ramp && !b.thru && inside(b, me.x, me.z, .1) && old + TALL <= b.y0 && me.y + TALL > b.y0) { me.y = b.y0 - TALL; me.vy = 0; }
+      if (world.ceiling) { const top = world.ceiling(me.x, me.z) - TALL; if (me.y > top && me.vy > 0) { me.y = max(old, top); me.vy = 0; } } // свод пещеры
+      const fl = floorUnder(old + .06); if (me.vy > 0 && me.y < fl && fl === land(me.x, me.z) && !slippery(me.x, me.z)) me.y = fl; // прыгнул в пологий склон
+      if (me.vy <= 0 && me.y <= fl) {
+        cat.land(-me.vy); if (-me.vy > SAFE_FALL && me.ko <= 0) loseHealth((-me.vy - SAFE_FALL) * FALL_DAMAGE);
+        if (me.vy < -4 && !(world.water?.(me.x, me.z, fl) > fl + .05)) dust(me.x, fl, me.z, 7, 1); me.y = fl; me.vy = 0; me.ground = true; if (world.ground) touch(); if (world.ground && fl === land(me.x, me.z)) me.slip = slippery(me.x, me.z); } // на скользкое приземлился — оттолкнуться нельзя
+    }
+    if (me.y < -14) {
+      dash.left = 0; Object.assign(me, { x: START[0], y: 2, z: START[2], vx: 0, vy: 0, vz: 0, sprint: false }); camY = 2;
+      toast('Упал! Начинаем с середины площадки'); if (me.ko <= 0) loseHealth(VOID_DAMAGE);
+    }
+  }
+
+  /* ---------- камера ---------- */
+  // Луч от кота к камере: если на пути ящик, камера подъезжает ближе
+  function rayHit(o, d, far, pad) {
+    let best = far;
+    for (const b of world.along ? world.along(o[0], o[2], o[0] + d[0] * far, o[2] + d[2] * far) : BOXES) {
+      if (b.soft) continue;
+      let t0 = 0, t1 = best;
+      for (const [p, v, a, c] of [[o[0], d[0], b.x0 - pad, b.x1 + pad], [o[1], d[1], b.y0 - pad, b.y1 + pad], [o[2], d[2], b.z0 - pad, b.z1 + pad]]) {
+        if (abs(v) < 1e-7) { if (p < a || p > c) t0 = Infinity; continue; }
+        const q = (a - p) / v, w = (c - p) / v; t0 = max(t0, min(q, w)); t1 = min(t1, max(q, w));
+      }
+      if (t0 <= t1 && t0 < best) best = t0;
+    }
+    return best;
+  }
+  function moveCamera(dt) {
+    if (!started) { // в меню камера смотрит на мордочку
+      camera.position.set(me.x - 1.05, me.y + .85, me.z - 1.75); camera.lookAt(me.x + .55, me.y + .68, me.z); camera.fov = 45; camera.updateProjectionMatrix(); return;
+    }
+    const speed = hypot(me.vx, me.vz);
+    camY = near(camY, me.y, me.ground ? 12 : 9, dt);
+    const o = [me.x, max(camY, me.y - .6) + .78, me.z], d = [sin(camYaw) * cos(camPitch), sin(camPitch), cos(camYaw) * cos(camPitch)];
+    camDist = rayHit(o, d, 3.4, .14);
+    // склон или стена пещеры на пути: камера тоже подъезжает ближе. Небольшую кочку просто облетает сверху
+    if (world.ground) for (let q = .3; q < camDist; q += .15) { const x = o[0] + d[0] * q, y = o[1] + d[1] * q, z = o[2] + d[2] * q; if (land(x, z) > y + .55 || world.ceiling(x, z) < y + .25) { camDist = max(.3, q - .2); break; } }
+    const free = camDist; if (world.rooms) camDist = world.rooms.view(o, d, camDist);
+    camSpan = camDist < camSpan ? near(camSpan, camDist, 30, dt) : near(camSpan, camDist, 5, dt);
+    if (world.dark && (world.dark() > .1 || world.indoor() > .1)) camSpan = min(camSpan, free); // в пещере и в доме камера сразу отскакивает от стены
+    const s = max(world.ground ? .35 : .5, camSpan);
+    camera.position.set(o[0] + d[0] * s, o[1] + d[1] * s, o[2] + d[2] * s);
+    camera.position.y = max(camera.position.y, max(land(camera.position.x, camera.position.z), world.ground ? 0 : -99) + .22); // не проваливаемся под землю
+    shake = max(0, shake - dt * 5); const q = shake * shake * .035;
+    camera.position.x += (Math.random() - .5) * q; camera.position.y += (Math.random() - .5) * q;
+    camera.lookAt(o[0], o[1], o[2]);
+    camera.fov = near(camera.fov, dash.left > 0 ? 76 : speed > 4.6 ? 64 : 55, dash.left > 0 ? 16 : 5, dt); camera.updateProjectionMatrix();
+  }
+
+  /* ---------- один кадр ---------- */
+  let time = 0, tilt = 0; // tilt — наклон кота на склоне
+  /* карта в углу: рисунок острова один раз, а стрелка-кот двигается */
+  const chart = $('#map'); let placeWait = 0;
+  if (world.chart) { chart.querySelector('i').append(world.chart); chart.dataset.on = 1; }
+  function moveMap(dt) {
+    if (!world.chart) return;
+    const arrow = chart.querySelector('u'); arrow.style.transform = `translate(${((me.x / world.SIZE + .5) * 190).toFixed(1)}px,${((me.z / world.SIZE + .5) * 190).toFixed(1)}px) rotate(${(180 - me.yaw * 180 / PI).toFixed(1)}deg)`;
+    if ((placeWait -= dt) < 0) { placeWait = .4; const h = world.sky.state.hour, name = `${world.place(me.x, me.z)}\n${Math.floor(h)}:${String(Math.floor(h % 1 * 6) * 10).padStart(2, '0')}`, b = chart.querySelector('b'); if (b.textContent !== name) b.textContent = name; }
+  }
+  // на тренировочной площадке рюкзак пробный: в нём уже лежат вещи, и он ничего не запоминает
+  const bag = window.makeBag({ me, trial: YARD, onPlace: kind => { if (!home?.here) return 'Это ставят только у себя дома. Он отмечен на карте жёлтым домиком'; openBag(false); home.start(kind); return ''; }, onWear: (who, kind) => HEROES.find(h => h.look === who)?.cat?.gear(kind && window.ITEMS[kind].look), hour: () => world.sky?.state.hour ?? 13, onUse: () => { showBar('#hp', me.hp, HEALTH); showBar('#stamina', me.stamina, STAMINA); } });
+  if (YARD) { bag.add('fish', 12); bag.add('bone', 5); bag.add('ball', 2); bag.add('patch', 3); for (const k in window.ITEMS) if (window.ITEMS[k].metal) bag.add(k); bag.add('key'); }
+  const ENDLESS = true; // бесконечные искры для пробной версии. Когда появятся квесты, поставим false
+  const home = world.rooms ? window.makeHome(T, scene, world.kit, world.rooms, { ground: world.ground, close }) : null;
+  const sellers = world.rooms ? window.makeSellers(T, SUN, scene, world.rooms.rooms) : null;
+  const purse = window.makePurse({ endless: ENDLESS }); // кошелёк с искрами: purse.add(5) — получить, purse.add(-5) — потратить
+  // жители и полиция
+  const town = world.rooms ? window.makeTown(world, { floorAt, close }) : null; if (town) town.under = floorAt;
+  const people = town ? window.makePeople(T, SUN, scene, { world, town, me, crime: (n, q) => { victim = q; wanted.crime(n); }, hour: () => world.sky.state.hour, sellersReady: () => sellers.ready }) : null;
+  // видит ли пёс героя: летит ли луч от его глаз до кота, не задев стену
+  const see = (a, b) => { const o = [a.x, a.y + 1, a.z], d = [b.x - a.x, b.y + .5 - o[1], b.z - a.z], l = hypot(...d) || 1; return rayHit(o, d.map(v => v / l), l, 0) > l - .4; };
+  const wanted = town ? window.makeWanted(T, SUN, scene, { world, town, people, me, see, toast, makeBar: name => window.makeHealthBar(T, name) }) : null;
+  let victim = null; const victimBar = town && window.makeHealthBar(T, 'Житель');
+  // продавцов тоже нельзя обижать: силы они не теряют, но полицию вызовут
+  const keepers = town ? sellers.list.map(q => ({ person: true, still: true, at: { x: 0, y: 0, z: 0, yaw: 0 }, chest: new T.Vector3(), get alive() { return !!q.room && !!q.body; }, circles() { return [[this.at.x, this.at.z, .34]]; }, hit() { q.body.hurt(1); wanted.crime(1); toast(`${q.who.name}: «Эй! Я зову полицию!»`); return false; }, scorch: () => false, sync() { if (q.body) { const p = q.body.group.position; Object.assign(this.at, { x: p.x, y: p.y, z: p.z }); this.chest.set(p.x, p.y + .7, p.z); } } })) : [];
+  function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...wanted.list, ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
+  const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail });
+  const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
+  function frame(dt) {
+    const n = Math.ceil(dt / (1 / 90)); for (let i = 0; i < n; i++) physics(dt / n); moveWater(dt);
+    moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
+    const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
+    dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } gather();
+    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveIdle(dt);
+    const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
+    const size = HEROES[hero].size;
+    // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
+    const flat = !world.ground || !me.ground || me.y > land(me.x, me.z) + .06, rise = flat ? 0 : (land(me.x + s * .35, me.z + c * .35) - land(me.x - s * .35, me.z - c * .35)) / .7; tilt = near(tilt, clamp(Math.atan(rise), -.75, .75), 12, dt); const lean = Math.tan(tilt);
+    for (const g of [cat.group, effects]) { g.position.set(me.x, me.y, me.z); g.rotation.set(-tilt, me.yaw, 0, 'YXZ'); }
+    const look = wrap(camYaw + PI - me.yaw);
+    const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
+    dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
+    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size, vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
+      floor: (x, z) => (floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean }, dt);
+    if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
+    for (const p of puffs) if (p.age < 1) {
+      p.age += dt * 1.9; const o = p.s.position; o.x += p.v[0] * dt; o.y += p.v[1] * dt; o.z += p.v[2] * dt;
+      p.s.scale.setScalar(.16 + p.age * .42); p.s.material.opacity = max(0, 1 - p.age) * .38; p.s.visible = p.age < 1;
+    }
+    const f = floorUnder(me.y + .1), up = me.y - f;
+    spot.visible = f > -9; spot.position.set(me.x, f + .012, me.z); spot.rotation.y = me.yaw; spot.rotation.x = -PI / 2 - tilt; spot.scale.setScalar(1 + up * .12); spot.material.opacity = .5 / (1 + up * .55);
+    const high = YARD ? 0 : me.y, away = YARD ? 28 : 45; sun.target.position.set(me.x, high, me.z); sun.position.set(me.x + SUN[0] * away, high + SUN[1] * away, me.z + SUN[2] * away);
+    sellers?.update(dt, me); home?.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, circles: circles() }, camYaw); mail?.update(dt, me, cat, HEROES[hero].look, hide.k); atlas?.update(me, mail?.job && mail.place(mail.job.id)); lookAround(); countBoost(dt); renderer.render(scene, camera);
+    showBar('#hp', me.hp, HEALTH); showBar('#stamina', me.stamina, STAMINA); skillBar();
+    targetBar.update(target.hp, target.full, target.top, camera, started && target.state !== 'лежит', dt);
+    dogBar.update(dog.hp, dog.full, dog.top, camera, started && dog.alive, dt, dog.warn ? 'warn' : dog.seek ? 'seek' : '');
+  }
+
+  // если компьютеру тяжело, делаем картинку чуть менее чёткой, зато игра идёт плавно
+  let last = 0, slow = 0;
+  function loop(now) {
+    const real = (now - last) / 1000, dt = min(.05, real); last = now;
+    if (!document.hidden && real < .5) { slow = real > 1 / 40 ? slow + real : max(0, slow - real * 2); if (slow > 1.5 && quality > .7) { quality *= .82; slow = 0; resize(); } }
+    if (dt > 0 && !window.dcm.stop && !bag.open) talking ? talkFrame(dt) : frame(dt);
+    requestAnimationFrame(loop);
+  }
+  window.dcm = { people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
+  // первые кадры рисуем со всеми героями сразу, чтобы потом они переключались и исчезали без задержки
+  frame(.016); for (const k of [.5, 0]) { HEROES[3].cat.ghost(k); renderer.render(scene, camera); }
+  // картинку с лампами и без ламп видеокарта готовит отдельно. Готовим обе заранее, чтобы вечером игра не дёрнулась
+  if (world.lamps) for (const on of [true, false]) { world.lamps.show(on); renderer.compile(scene, camera); }
+  for (const h of HEROES) if (h.cat) h.cat.group.visible = h.cat === cat;
+  requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
+};
