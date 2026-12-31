@@ -12,6 +12,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #9fc3dd; col
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 #menu { position: fixed; inset: 0; display: grid; place-items: center start; padding: 0 0 0 7vw; background: linear-gradient(90deg, #0d1a26e6, #0d1a2699 38%, #0d1a2600 68%); }
 #menu[hidden] { display: none; }
+#players { margin: 16px 0 0; font-size: 15px; color: #cfdbe6; } #players[hidden] { display: none; }
 h1 { margin: 0 0 18px; font-size: 58px; line-height: 1; letter-spacing: -.02em; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; margin: 0 0 28px; align-items: center; }
 dt { display: flex; gap: 5px; } dd { margin: 0; }
@@ -139,6 +140,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
     <dt><kbd>Esc</kbd></dt><dd>пауза и обратно в игру</dd>
   </dl>
   <button id="go" disabled>Герои просыпаются…</button><button id="other" hidden></button>
+  <p id="players" hidden></p>
 </div></div>
 <div id="coins" aria-live="polite"></div>
 <div id="about"><i></i><div><b>Искра</b><p>Уголёк от первого костра на горе. Огонь внутри не гаснет никогда. На острове, где можно замёрзнуть, тепло дороже золота.</p></div></div>
@@ -155,6 +157,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
     await new Promise(r => setTimeout(r, 30));
     window.startGame(T);
     go.disabled = false; go.textContent = 'Играть'; go.focus();
+    load('counter.js').catch(() => {}); // счётчик игроков: без него игра тоже работает
   } catch (e) { console.log(e.stack); go.textContent = 'Ошибка: ' + e.message; }
 })();
 </script>
