@@ -4,14 +4,14 @@
 /* ---------- кто уже в отряде ---------- */
 window.makeStory = () => {
   const KEY = 'dcm-squad', q = new URLSearchParams(location.search);
-  // На сайте отряд надо собирать. А когда игра открыта с диска, это наша мастерская: там сразу открыты все герои. ?story — мастерская «как на сайте»
-  const on = location.protocol !== 'file:' || q.has('story'), READY = ['felix', 'purga']; // READY — чьи квесты уже готовы
+  // Отряд надо собирать везде: и на сайте, и на нашем компьютере. А ?all открывает всех героев сразу, это нужно только нам для проверок и на сайте не работает
+  const on = !(location.protocol === 'file:' && q.has('all')), READY = ['felix', 'purga']; // READY — чьи квесты уже готовы
   let squad = []; try { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) squad = s.filter(k => READY.includes(k)); } catch {}
   return {
     on, has: look => !on || look === 'felix' || squad.includes(look), needed: look => !on || READY.includes(look), // needed — нужно ли вообще лепить этого героя
     join(look) { if (!squad.includes(look)) squad.push(look); try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch {} },
-    // кнопка в мастерской: сыграть с самого начала, как новый игрок на сайте
-    again() { try { localStorage.removeItem(KEY); } catch {} location.search = '?story'; }, all() { location.search = ''; },
+    // кнопка только для нас: сыграть с самого начала, как новый игрок
+    again() { try { localStorage.removeItem(KEY); } catch {} location.search = ''; },
   };
 };
 

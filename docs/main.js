@@ -338,7 +338,7 @@ window.startGame = (T) => {
   $('#go').onclick = () => { play(); capture(); };
   $('#other').textContent = YARD ? 'На остров' : 'Тренировочная площадка'; $('#other').hidden = false;
   $('#other').onclick = () => { location.search = YARD ? '' : '?map=yard'; };
-  if (location.protocol === 'file:' && !YARD) { const b = $('#mode'); b.hidden = false; b.textContent = story.on ? 'Все герои' : 'Как на сайте'; b.onclick = () => story.on ? story.all() : story.again(); } // кнопка только для нас: на сайте её нет
+  if (location.protocol === 'file:' && !YARD) { const b = $('#mode'); b.hidden = false; b.textContent = 'Начать историю заново'; b.onclick = () => story.again(); } // кнопка только для нас: на сайте её нет
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) noLock = false;
     else if (playing) pause();
