@@ -113,6 +113,7 @@ window.makeIsland = (T, SUN, clock) => {
   for (let j = 0; j < CELLS; j++) for (let i = 0; i < CELLS; i++) { const u = CAVE.x - at(i + 1); if (u < -.01 || u > 42 || abs(at(j) - CAVE.z) > 24) continue; const q = j * NV + i; if ([q, q + 1, q + NV, q + NV + 1].some(k => H[k] !== TOP[k])) LID[q] = 1; }
   let below = false; // кот ниже свода пещеры — значит, под ним пол, а не крыша
   const onLid = (x, z) => { const i = floor((x + HALF) / CELL), j = floor((z + HALF) / CELL); return i >= 0 && j >= 0 && i < CELLS && j < CELLS && LID[j * NV + i] === 1; };
+  CAVE.fire = { x: CAVE.x - 22, z: CAVE.z + 1, y: CAVE.y }; // костёр в большом зале: рядом с ним живёт Пурга
   const ceiling = (x, z) => below && x < CAVE.x && onLid(x, z) ? max(CAVE.y + .9, vault(x, z)) : 1e9; // высота потолка над точкой
   // в пещере стены из камня: не даём пройти сквозь них
   function keep(me) { const u = CAVE.x - me.x; if (!below || u < .2 || u > 42 || abs(me.z - CAVE.z) > 24 || me.y < CAVE.y - 3) return; const d = inside(me.x, me.z) + .85; if (d <= 0 || d > 1.8) return; const e = .15, gx = inside(me.x + e, me.z) - inside(me.x - e, me.z), gz = inside(me.x, me.z + e) - inside(me.x, me.z - e), l = hypot(gx, gz) || 1, k = min(d, .4); me.x -= gx / l * k; me.z -= gz / l * k; const v = (me.vx * gx + me.vz * gz) / l; if (v > 0) { me.vx -= gx / l * v; me.vz -= gz / l * v; } }
@@ -362,7 +363,7 @@ window.makeIsland = (T, SUN, clock) => {
       seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z);
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
       const u = CAVE.x - x, deep = below && u > 0 && u < 42 && onLid(x, z) && inside(x, z) < .5 ? ss(0, 9, u) : 0; dark += (deep - dark) * min(1, dt * 2.5);
-      hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
+      hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */ lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
       storm += (min(1, chill(x, y, z) * 2.6) - storm) * min(1, dt); scene.fog.near = mix(FOG[0], 30, storm); scene.fog.far = mix(FOG[1], 330, storm); seaU.uFar.value.set(scene.fog.near, scene.fog.far); // в метель видно хуже
     },
   };

@@ -18,7 +18,7 @@ dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; margin: 0 0
 dt { display: flex; gap: 5px; } dd { margin: 0; }
 kbd { min-width: 34px; padding: 4px 9px; text-align: center; font: 600 15px/1.4 system-ui, sans-serif; background: #f3ecdf; color: #1c2731; border-radius: 6px; box-shadow: 0 3px 0 #a89c88; }
 button { font: 600 20px/1 system-ui, sans-serif; padding: 16px 30px; color: #16202a; background: #b9d43a; border: 0; border-radius: 10px; cursor: pointer; }
-#other { margin-left: 12px; background: #ffffff26; color: #fff; } #other:hover { background: #ffffff40; } #other[hidden] { display: none; }
+#other { margin-left: 12px; background: #ffffff26; color: #fff; } #other:hover { background: #ffffff40; } #other[hidden], #mode[hidden] { display: none; } #mode { margin-left: 12px; background: #ffffff26; color: #fff; }
 button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cursor: default; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #heroes { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
@@ -58,6 +58,11 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 #map u, #atlas u { z-index: 3; } #map s, #atlas s { position: absolute; z-index: 2; width: 14px; height: 14px; margin: -7px; left: 0; top: 0; border-radius: 50%; background: #8dff5a; box-shadow: 0 0 0 3px #17320c, 0 0 0 6px #8dff5a88; animation: ping 1s infinite alternate; } #map s[hidden], #atlas s[hidden] { display: none; } @keyframes ping { to { box-shadow: 0 0 0 3px #17320c, 0 0 0 9px #8dff5a22; } }
 .pin { position: absolute; width: 15px; height: 15px; margin: -7.5px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 1.5px #0d1a26; } .pin svg { width: 82%; height: 82%; } .pin.own { box-shadow: none; z-index: 1; } .pin.own svg { width: 100%; height: 100%; }
 #job { margin-top: 10px; padding: 9px 12px; background: #0d1a26d9; border-radius: 12px; border-left: 5px solid #8dff5a; display: grid; grid-template-columns: 34px 1fr; column-gap: 9px; align-items: center; line-height: 1.25; } #job[hidden] { display: none; } #job svg { width: 34px; height: 34px; } #map #job b { margin: 0; padding: 0; background: none; text-align: left; white-space: normal; font-size: 17px; } #job p { grid-column: 1 / 3; margin: 5px 0 0; font-size: 14px; } #job em { grid-column: 1 / 3; font: 700 17px/1.3 system-ui, sans-serif; color: #8dff5a; } #job.done { border-color: #ffc23d; } #map #job.done b { color: #ffc23d; }
+#quest { margin-top: 10px; padding: 9px 12px; background: #0d1a26d9; border-radius: 12px; border-left: 5px solid #ffc23d; line-height: 1.25; } #quest[hidden] { display: none; } #map #quest b { margin: 0; padding: 0; background: none; text-align: left; white-space: normal; font-size: 17px; color: #ffc23d; } #quest p { margin: 4px 0 0; font-size: 14px; } #quest em { font: 700 17px/1.4 system-ui, sans-serif; color: #ffc23d; }
+.goal { position: absolute; z-index: 2; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: #ffc23d; box-shadow: 0 0 0 3px #3a2608, 0 0 0 6px #ffc23d88; } .goal[hidden], section:has(.goal[hidden]) .goal-text { display: none; } #atlas .goal-text .dot { background: #ffc23d; box-shadow: 0 0 0 3px #3a2608; }
+#say { position: fixed; inset: 0; z-index: 4; display: grid; place-items: end center; padding: 0 20px 4vh; background: linear-gradient(0deg, #08121bcc, #08121b00 45%); } #say[hidden] { display: none; } #say:not([hidden]) ~ #about { opacity: 0; }
+#say section { width: min(760px, 100%); padding: 18px 26px 22px; background: #122433f2; border-radius: 20px; box-shadow: 0 18px 60px #0008; } #say h2 { margin: 0 0 6px; font-size: 26px; line-height: 1.15; color: #ffc23d; } #say p { margin: 0 0 16px; font-size: 21px; line-height: 1.4; } #say div { display: flex; flex-wrap: wrap; gap: 10px; }
+#say button { padding: 12px 20px; font-size: 18px; } #say dl { margin: 10px 0 12px; } #say .won p { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; } #say .won span { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: #ffc23d; } #say .won svg { width: 28px; height: 28px; }
 #atlas { position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; background: #08121bb8; user-select: none; } #atlas[hidden] { display: none; } #atlas section { display: flex; gap: 26px; padding: 22px; background: #122433f5; border-radius: 20px; } #atlas i { position: relative; display: block; width: min(76vh, 56vw); height: min(76vh, 56vw); border-radius: 14px; overflow: hidden; } #atlas canvas { width: 100%; height: 100%; display: block; } #atlas u { position: absolute; width: 22px; height: 28px; margin: -14px -11px; background: #fff; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); } #atlas .pin { width: 30px; height: 30px; margin: -15px; } #atlas h2 { margin: 0 0 12px; font-size: 32px; line-height: 1; } #atlas ul { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; } #atlas li { display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: center; } #atlas li .pin { position: static; margin: 0; grid-row: 1 / 3; } #atlas li b { font-size: 17px; line-height: 1.2; } #atlas li em { font: 14px/1.2 system-ui, sans-serif; color: #c3ced8; } #atlas p { margin: 0 0 10px; display: flex; align-items: center; gap: 12px; color: #c3ced8; } #atlas .dot { width: 14px; height: 14px; margin: 0 8px; border-radius: 50%; background: #8dff5a; }
 #map b { display: block; margin: 10px auto 0; width: fit-content; white-space: pre; text-align: center; padding: 5px 13px; background: #0d1a26b3; border-radius: 9px; font-size: 16px; line-height: 1.2; }
 #shade { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(ellipse 80% 85% at 50% 45%, #06222a00 45%, #06222a88 85%, #04161cdd 115%); }
@@ -114,8 +119,9 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 </div>
 <ul id="heroes" aria-label="Герои"></ul>
 <div id="thermo" aria-live="polite"><canvas></canvas><b></b></div>
-<div id="map" hidden><i><u></u><s hidden></s></i><b></b><div id="job" aria-live="off" hidden></div></div>
-<div id="atlas" role="dialog" aria-label="Карта острова" hidden><section><i><u></u><s hidden></s></i><div><h2>Карта</h2><ul></ul><p><span class="dot"></span>сюда нести посылку</p><p><kbd>M</kbd> закрыть</p></div></section></div>
+<div id="map" hidden><i><u></u><s hidden></s><span class="goal" hidden></span></i><b></b><div id="job" aria-live="off" hidden></div><div id="quest" hidden></div></div>
+<div id="say" role="dialog" aria-label="Разговор" hidden></div>
+<div id="atlas" role="dialog" aria-label="Карта острова" hidden><section><i><u></u><s hidden></s><span class="goal" hidden></span></i><div><h2>Карта</h2><ul></ul><p><span class="dot"></span>сюда нести посылку</p><p class="goal-text"><span class="dot"></span>здесь квест</p><p><kbd>M</kbd> закрыть</p></div></section></div>
 <div id="pain"></div><div id="black"></div><div id="ko" hidden>Феликс без сил…</div>
 <div id="toast" role="status"></div>
 <div id="bag" role="dialog" aria-label="Рюкзак" hidden><section><header><h2>Рюкзак</h2><span><kbd>E</kbd> закрыть</span></header><div class="tabs"></div><div class="grid"></div><div class="side"><div class="info" aria-live="polite"></div><button type="button" class="trash"></button></div><h4>Редкие монеты</h4><div class="rare"></div></section><div class="ghost" hidden></div></div>
@@ -139,7 +145,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
     <dt><kbd>M</kbd></dt><dd>большая карта</dd>
     <dt><kbd>Esc</kbd></dt><dd>пауза и обратно в игру</dd>
   </dl>
-  <button id="go" disabled>Герои просыпаются…</button><button id="other" hidden></button>
+  <button id="go" disabled>Герои просыпаются…</button><button id="other" hidden></button><button id="mode" hidden></button>
   <p id="players" hidden></p>
 </div></div>
 <div id="coins" aria-live="polite"></div>
@@ -153,7 +159,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
   try { T = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
   catch { go.textContent = 'Нет интернета. Включи его и нажми F5'; return; }
   try {
-    for (const f of ['sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'idle.js', 'target.js', 'coinart.js', 'coins.js', 'goods.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'main.js']) await load(f);
+    for (const f of ['sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'target.js', 'coinart.js', 'coins.js', 'goods.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'main.js']) await load(f);
     await new Promise(r => setTimeout(r, 30));
     window.startGame(T);
     go.disabled = false; go.textContent = 'Играть'; go.focus();

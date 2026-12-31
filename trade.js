@@ -1,11 +1,12 @@
 // Окно магазина: слева видно продавца, справа товары. У повара есть вторая вкладка — «Приготовить».
-window.makeTrade = ({ bag, purse, happy, mail }) => { // happy — продавец радуется покупке
+window.makeTrade = ({ bag, purse, happy, mail, squad = () => true }) => { // squad — есть ли этот кот в отряде: перчатки для остальных пока не показываем
+  // happy — продавец радуется покупке
   const { ITEMS, RECIPES } = window, root = document.querySelector('#trade'), $ = q => root.querySelector(q); let who = null, tab = 'buy', pick = null, note = '', bad = false, says = 0;
   const icon = kind => `<svg viewBox="0 0 200 200" aria-hidden="true">${ITEMS[kind].draw}</svg>`, spark = window.coinArt.ember(), price = n => `<span class="cost">${spark}${n}</span>`;
   const enough = r => Object.entries(r.need).every(([k, n]) => bag.count(k) >= n);
   const goodsOf = w => w.byCat ? w.goods.filter(k => ITEMS[k].cat === tab) : w.goods; // у кузнеца на вкладке кота только его перчатки
   function show() {
-    const w = who.who; $('h2').textContent = w.name; $('.role').textContent = w.role; $('.says').textContent = '«' + w.hello[says] + '»'; $('.have').innerHTML = spark + `<b>${purse.text}</b>`; $('.tabs').hidden = !w.cook && !w.byCat; $('.tabs').innerHTML = (w.byCat ? Object.entries(window.WEARERS).map(([k, c]) => [k, c.name]) : [['buy', 'Купить'], ['cook', 'Приготовить']]).map(([k, t]) => `<button type="button" data-tab="${k}">${t}</button>`).join(''); $('.bar').hidden = !w.goods.length; $('.info').classList.toggle('soon', !w.goods.length);
+    const w = who.who; $('h2').textContent = w.name; $('.role').textContent = w.role; $('.says').textContent = '«' + w.hello[says] + '»'; $('.have').innerHTML = spark + `<b>${purse.text}</b>`; $('.tabs').hidden = !w.cook && !w.byCat; $('.tabs').innerHTML = (w.byCat ? Object.entries(window.WEARERS).filter(([k]) => squad(k)).map(([k, c]) => [k, c.name]) : [['buy', 'Купить'], ['cook', 'Приготовить']]).map(([k, t]) => `<button type="button" data-tab="${k}">${t}</button>`).join(''); $('.bar').hidden = !w.goods.length; $('.info').classList.toggle('soon', !w.goods.length);
     for (const b of $('.tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
     const cook = tab === 'cook', list = cook ? Object.keys(RECIPES) : goodsOf(w); $('.goods').innerHTML = list.map(k => { const know = !cook || bag.knows(k), id = cook ? RECIPES[k].gives : k; return `<button type="button" data-k="${k}" class="${know ? '' : 'lock '}${pick === k ? 'now' : ''}">${icon(id)}<b>${know ? ITEMS[id].name : 'Рецепта нет'}</b>${know ? price(cook ? RECIPES[k].fee : ITEMS[k].price) : '<span class="cost">?</span>'}</button>`; }).join('');
     if (w.mail && mail()) return showMail(mail());
@@ -20,7 +21,7 @@ window.makeTrade = ({ bag, purse, happy, mail }) => { // happy — продав�
   function showMail(M) {
     const J = M.job, all = J ? [J] : M.offers, i = J ? 0 : +pick || 0, q = all[i], a = M.info(q), say = `<p class="note${bad ? ' bad' : ''}" role="status">${note}</p>`;
     $('.goods').innerHTML = all.map((o, n) => `<button type="button" data-k="${n}" class="${n === i ? 'now' : ''}">${icon(o.kind)}<b>${M.info(o).who}</b>${price(o.pay)}</button>`).join('');
-    $('.info').innerHTML = `<h3>${ITEMS[q.kind].name}: ${a.who}</h3><p>${a.where}. Бежать ${a.far} м.${a.more > 30 ? ' Там мороз: возьми Пургу или грейся у костров.' : ''}</p><div class="do">${J ? '<button type="button" data-do="back">Вернуть посылку</button>' : `<button type="button" class="go" data-do="carry">Взять и отнести</button>`}</div><p class="own">${J ? 'Эта посылка у тебя. Отнеси её, и я дам новую' : `Доставлено посылок: ${M.done}`}</p>${say}`;
+    $('.info').innerHTML = `<h3>${ITEMS[q.kind].name}: ${a.who}</h3><p>${a.where}. Бежать ${a.far} м.${a.more > 30 ? ` Там мороз: ${squad('purga') ? 'возьми Пургу или грейся' : 'грейся'} у костров.` : ''}</p><div class="do">${J ? '<button type="button" data-do="back">Вернуть посылку</button>' : `<button type="button" class="go" data-do="carry">Взять и отнести</button>`}</div><p class="own">${J ? 'Эта посылка у тебя. Отнеси её, и я дам новую' : `Доставлено посылок: ${M.done}`}</p>${say}`;
   }
   const tell = (text, wrong = false) => { note = text; bad = wrong; };
   function buy(n) { const I = ITEMS[pick]; if (I.power && bag.count(pick)) return; if (bag.space(pick) < n) tell('В рюкзаке нет места', true); else if (!purse.add(-I.price * n)) tell('Не хватает искр', true); else { bag.add(pick, n); tell(n > 1 ? `Куплено: ${I.name}, ${n} штук` : `Куплено: ${I.name}`); happy(who); } }
