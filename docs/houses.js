@@ -341,7 +341,11 @@ window.buildTown = (T, K, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, 
     S.sign('МОЙ ДОМ', dx, 2.86, 3.15, 1.9);
     const M = [dx - side * 1.7, 4.1]; S.box('wood', '#6b5844', M[0], 0, M[1], .1, .8, .1).put('steel', box(.36, .26, .5), '#c9962e', [M[0], .92, M[1]]).put('steel', cyl(.18, .18, .5, 14), '#c9962e', [M[0], 1.05, M[1]], { r: [PI / 2, 0, 0] }).put('plain', box(.24, .03, .012), '#2b2520', [M[0], .98, M[1] + .252]).put('plain', box(.03, .24, .03), '#b23a2c', [M[0] + .2, 1.12, M[1]]).put('plain', box(.03, .1, .14), '#b23a2c', [M[0] + .2, 1.22, M[1] + .06]).solid(M[0], 0, M[1], .36, 1.2, .5); // почтовый ящик
   };
-  const yard = (x, z, side, z0) => { const f = -side, fz = z0 + side * 5.4, bz = z + side * (hypot(x - 30.6, z - 165) < 1 ? 4.85 : 7.2); /* у домика за закоулком двор короче: дальше стена */ for (const s of [-1, 1]) fence(x + s * 4.9, fz, 6.6, false); for (const s of [-1, 1]) fence(x + s * 8.2, (fz + bz) / 2, abs(bz - fz), true); }; // забор, калитка напротив двери
+  // двери на улицу: [x, z, ширина]. Калитки делаем напротив них, а фонари и лавочки ставим в стороне
+  const streetDoors = () => K.doors.filter(d => abs(d.y - ground(d.x, d.z)) < 1.3 && abs(sin(d.yaw)) < .5), clear = (x, z, half) => !streetDoors().some(d => abs(d.z - z) < 6.5 && abs(d.x - x) < d.w / 2 + half + .45);
+  // место рядом с x, где вещь шириной half * 2 не загородит дверь и не окажется на перекрёстке или в другой вещи. Нет такого — вернёт null
+  const taken = [], aside = (x, z, half) => { for (let i = 0; i < 26; i++) { const q = x + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * .5; if (clear(q, z, half) && !STREETS.x.some(s => abs(s - q) < 5.6 + half) && !taken.some(t => abs(t[1] - z) < 1.5 && abs(t[0] - q) < t[2] + half + .15)) { taken.push([q, z, half]); return q; } } return null; };
+  const yard = (x, z, side, z0) => { const f = -side, gate = streetDoors().filter(d => abs(d.x - x) < 5 && abs(d.z - z) < 6).sort((a, b) => abs(a.z - z0) - abs(b.z - z0))[0]?.x ?? x, fz = z0 + side * 5.4, bz = z + side * (hypot(x - 30.6, z - 165) < 1 ? 4.85 : 7.2); /* у домика за закоулком двор короче: дальше стена */ for (const s of [-1, 1]) { const a = gate + s * 1.6, b = x + s * 8.2; fence((a + b) / 2, fz, abs(b - a), false); } for (const s of [-1, 1]) fence(x + s * 8.2, (fz + bz) / 2, abs(bz - fz), true); }; // забор, калитка напротив двери
   const X = STREETS.x, Z = STREETS.z, onPlaza = (x, z) => abs(x) < 43 && z > Z[1] && z < Z[2];
   for (const z0 of Z) for (const side of [-1, 1]) for (let b = 0; b < X.length - 1; b++) for (const off of [13.4, 30.6]) {
     const x = X[b] + off, z = z0 + side * 11, turn = side < 0 ? 0 : 2; if (onPlaza(x, z)) continue;
@@ -356,7 +360,7 @@ window.buildTown = (T, K, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, 
     }
   }
   // фонари, лавочки и урны на тротуарах
-  for (const z of Z) for (let x = X[0] + 9; x < X.at(-1); x += 13) { if (X.some(q => abs(q - x) < 6) || coast(x, z) < .05) continue; const s = floor(x / 13) % 2 ? 1 : -1; tiny(() => PROPS.lamp(site(x, z + s * 4.5, s > 0 ? 1 : 3))); blocked.push([x, z + s * 4.5, .8]); const n = floor((x + 200) / 13); if (n % 3 === 0) { prop('bench', x + 2.6, z + s * 4.55, s > 0 ? 2 : 0); prop('bowls', x + 4.2, z + s * 4.5, s > 0 ? 2 : 0); } if (n % 4 === 2) prop('scratch', x + 3, z - s * 4.5); if (n % 5 === 1) prop('hydrant', x + 5, z - s * 4.5); }
+  for (const z of Z) for (let x = X[0] + 9; x < X.at(-1); x += 13) { if (X.some(q => abs(q - x) < 6) || coast(x, z) < .05) continue; const s = floor(x / 13) % 2 ? 1 : -1, near = (kind, q, zz, half, turn = 0) => { const at = aside(q, zz, half); if (at !== null) prop(kind, at, zz, turn); }, lx = aside(x, z + s * 4.5, .25) ?? x; tiny(() => PROPS.lamp(site(lx, z + s * 4.5, s > 0 ? 1 : 3))); blocked.push([lx, z + s * 4.5, .8]); const n = floor((x + 200) / 13); if (n % 3 === 0) { near('bench', x + 2.6, z + s * 4.55, .95, s > 0 ? 2 : 0); near('bowls', x + 4.2, z + s * 4.5, .5, s > 0 ? 2 : 0); } if (n % 4 === 2) near('scratch', x + 3, z - s * 4.5, .5); if (n % 5 === 1) near('hydrant', x + 5, z - s * 4.5, .35); }
 
   /* площадь: дом, где заседает Совет лап, башня с часами, фонтан, лежанки и спортивная площадка */
   chooseOwn();

@@ -275,7 +275,7 @@ window.makeIsland = (T, SUN, clock) => {
       }`,
   }));
   sea.renderOrder = 1; scene.add(sea);
-  const surf = window.makeSurf(T, scene, { H, NV, CELL, HALF, ground, uniforms: seaU, skip: (x, z) => hypot(x - POND.x, z - POND.z) < POND.r + 12 || window.SHIP.has(x, z, 1.2) }), wave = window.makeWave(T, scene, seaU, () => LG.all.value.g);
+  const surf = window.makeSurf(T, scene, { H, NV, CELL, HALF, ground, uniforms: seaU, skip: (x, z) => hypot(x - POND.x, z - POND.z) < POND.r + 12 || window.SHIP.has(x, z, 1.2) }), wave = window.makeWave(T, scene, seaU, () => LG.all.value.g), log = window.makeLog(T, scene, () => LG.all.value.g);
 
   /* ---------- деревья и камни ---------- */
   const PLACES = { pine: [], leaf: [], birch: [], rock: [] }, plants = window.makePlants(T, scene, { rnd, noise, SIZE });
@@ -351,7 +351,7 @@ window.makeIsland = (T, SUN, clock) => {
     return chart;
   }, chart = drawChart(224);
   // как называется место, где стоит кот
-  let high = 0; const place = (x, z, y = high) => rooms.here() ? rooms.here().name : ship.place(x, z, y) || (ALLEY.has(x, z) ? 'Тёмный закоулок' : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга');
+  let high = 0; const place = (x, z, y = high) => rooms.here() ? rooms.here().name : ship.place(x, z, y) || (ALLEY.has(x, z) ? 'Тёмный закоулок' : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : hypot(x - POND.x, z - POND.z) < POND.r + 5 ? 'Озеро на ферме' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга');
   // мороз: начинается там, где лежит снег, и к вершине крепчает. В пещере ветра нет, поэтому там не мёрзнут
   const chill = (x, y, z) => rooms.here() || y < 30 || y - ground(x, z) > 12 || (below && x < CAVE.x - 1 && onLid(x, z)) ? 0 : ss(30, 36, y) * mix(.2, .36, ss(40, 95, y));
   let dark = 0, storm = 0; const lamps = window.makeLamps(T, scene); lamps.street(kit.lights);
@@ -365,7 +365,7 @@ window.makeIsland = (T, SUN, clock) => {
   const lab = window.makeLab(T, scene, { K: kit, lamps, LG, sun, hemi }), deep = window.LAB.has;
 
   return {
-    water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
+    water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
     scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
     start: [0, ground(0, 129), 129],
     blink() {},
@@ -373,7 +373,7 @@ window.makeIsland = (T, SUN, clock) => {
     layer(y) { below = y < CAVE.y + 6; },
     update(dt, time, x, y, z) {
       if (lab.update(dt, time, { x, y, z })) { lamps.update(dt, time, { x, y, z }); return; } // кот под землёй: остров отдыхает
-      seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); surf.near(x, z); wave.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z); landDetail(x, z);
+      seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); surf.near(x, z); wave.update(dt); log.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z); landDetail(x, z);
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
       const u = CAVE.x - x, deep = below && u > 0 && u < 42 && onLid(x, z) && inside(x, z) < .5 ? ss(0, 9, u) : 0; dark += (deep - dark) * min(1, dt * 2.5);
       hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */

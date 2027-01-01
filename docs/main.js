@@ -701,7 +701,8 @@ window.startGame = (T) => {
   /* волна-спасатель: подхватывает уставшего кота и несёт к ближайшему берегу */
   let ride = null, shaking = 0, stroke = 0, ringWait = 0, wetK = 0, wetPose = null; const SHAKE_TIME = 1.7;
   const landing = ({ x, z } = me) => { // ищем ближайший берег, до которого нет преград
-    let best = null; for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI, dx = sin(a), dz = cos(a); let r = 1; while (r < (best ? best.r : 170) && land(x + dx * r, z + dz * r) < .3) r += .6; if (r >= (best ? best.r : 170)) continue; if (rayHit([x, .6, z], [dx, 0, dz], r + 1.4, .35) >= r + 1.4) best = { r: r + .9, a }; }
+    let best = null; for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI, dx = sin(a), dz = cos(a); let r = 1; while (r < (best ? best.r : 170) && land(x + dx * r, z + dz * r) < .3) r += .6; if (r >= (best ? best.r : 170)) continue; let e = .9; while (e < 5 && hypot(...world.slope(x + dx * (r + e), z + dz * (r + e))) > .75) e += .4; if (e >= 5 || land(x + dx * (r + e), z + dz * (r + e)) > 2 || r + e >= (best ? best.r : 175)) continue; // на крутом берегу кот съедет обратно в воду: ищем место поровнее
+      if (rayHit([x, .6, z], [dx, 0, dz], r + e + .5, .35) >= r + e + .5) best = { r: r + e, a }; }
     return best;
   };
   const wayOut = () => { // кот под причалом: доски над головой не дают волне подняться. Ищем рядом открытую воду
@@ -711,20 +712,23 @@ window.startGame = (T) => {
   function catchWave() {
     let to = landing(); const out = to ? null : wayOut(); if (out) to = out.to; dash.left = 0; attack = null; again = false; bomb.toss = null; idle.stop(); Object.assign(me, { vx: 0, vy: 0, vz: 0, burn: 0, swim: false, ground: true, sprint: false }); wetToast = 6;
     if (!to) { [me.x, me.z] = dryAt; me.y = floorAt(me.x, me.z, dryAt[2] + .3); camY = me.y; shaking = SHAKE_TIME; return; } // берег не нашли: просто просыпается на последнем сухом месте
-    ride = { x: out ? out.x : me.x, z: out ? out.z : me.z, out: out && { x: me.x, z: me.z, a: out.a, t: 0, time: out.r / 2.6 }, a: to.a, r: to.r, t: 0, time: clamp(to.r / 9, 1.3, 6) + .7, yaw: me.yaw, wet: 0 }; toast('Силы кончились! Но волна несёт кота к берегу');
+    const log = !!world.pond && hypot(me.x - world.pond.x, me.z - world.pond.z) < world.pond.r + 9; // в озере вместо волны — бревно
+    ride = { log, at: [me.x, me.z], x: out ? out.x : me.x, z: out ? out.z : me.z, out: out && { x: me.x, z: me.z, a: out.a, t: 0, time: out.r / 2.6 }, a: to.a, r: to.r, t: 0, time: (log ? clamp(to.r / 3, 1.6, 7) : clamp(to.r / 9, 1.3, 6)) + .7, yaw: me.yaw, wet: 0 }; toast(log ? 'Силы кончились! Но тут всплыло старое бревно' : 'Силы кончились! Но волна несёт кота к берегу');
   }
   function moveRide(dt) {
     const R = ride;
     if (R.out) { const o = R.out; o.t += dt; const k = clamp(o.t / o.time, 0, 1), e = k * k * (3 - 2 * k), x = mix(o.x, R.x, e), z = mix(o.z, R.z, e); me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.y = -FLOAT; me.yaw += wrap(o.a - me.yaw) * (1 - exp(-5 * dt)); me.turn = 0; me.ground = true; me.wet = WET_TIME; if (k >= 1) R.out = null; return; } // сначала течение выносит из-под причала
     R.t += dt; const q = clamp((R.t - .7) / (R.time - .7), 0, 1), k = q * q * (3 - 2 * q) * .5 + q * .5, high = clamp(R.t / .7, 0, 1) * clamp((1 - q) / .16, 0, 1), s = sin(R.a), c = cos(R.a), x = R.x + s * R.r * k, z = R.z + c * R.r * k; // .7 секунды волна растёт под котом, потом бежит
-    me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.yaw += wrap(R.a - me.yaw) * (1 - exp(-4 * dt)); me.turn = 0; const h = land(x, z); me.y = max(h, -FLOAT + high * (.95 + .08 * sin(R.t * 7))); me.ground = true; me.wet = WET_TIME;
-    world.wave.put(x - s * .25, max(-.05, h - .05), z - c * .25, R.a, high); if ((R.wet -= dt) < 0) { R.wet = .05; const o = (Math.random() - .5) * 3.4; world.drops.burst(x + s * .5 + c * o, max(0, h) + .8 * high, z + c * .5 - s * o, 3, 1.6, max(0, h), .3); }
+    me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.yaw += wrap(R.a - me.yaw) * (1 - exp(-4 * dt)); me.turn = 0; const h = land(x, z);
+    if (R.log) { if (h < -.25) R.at = [x, z]; const up = clamp(R.t / .7, 0, 1); world.log.put(...R.at, R.a, up); me.y = max(h, mix(-FLOAT, world.log.TOP * clamp((.3 - h) / .4, 0, 1), up)); me.ground = true; me.wet = WET_TIME; if ((R.wet -= dt) < 0) { R.wet = .45; world.wave.ring(...R.at, 1.3); } }
+    else { me.y = max(h, -FLOAT + high * (.95 + .08 * sin(R.t * 7))); me.ground = true; me.wet = WET_TIME;
+    world.wave.put(x - s * .25, max(-.05, h - .05), z - c * .25, R.a, high); if ((R.wet -= dt) < 0) { R.wet = .05; const o = (Math.random() - .5) * 3.4; world.drops.burst(x + s * .5 + c * o, max(0, h) + .8 * high, z + c * .5 - s * o, 3, 1.6, max(0, h), .3); } }
     if (q < 1) return; world.wave.put(0, -9, 0, 0, 0); ride = null; shaking = SHAKE_TIME; Object.assign(me, { vx: 0, vz: 0, y: floorAt(me.x, me.z, me.y + .3) }); touch(); world.drops.burst(me.x, me.y + .2, me.z, 30, 2.2, me.y, .6);
   }
   // какую позу показывает мокрый кот: плывёт, едет на волне или отряхивается
   function moveWet(dt) {
     if (!world.wave) return null; const speed = hypot(me.vx, me.vz);
-    if (ride && !ride.out) { wetK = 1; return wetPose = window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
+    if (ride && !ride.out) { wetK = 1; return wetPose = ride.log ? window.SWIM_POSES.log(ride.t) : window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
     if (shaking > 0) { if (me.ko > 0 || shaking < SHAKE_TIME * .7 && (attack || !me.ground || speed > 1.2)) shaking = 0; else { shaking -= dt; const p = 1 - shaking / SHAKE_TIME; if (p > .34 && p < .88) for (const o of [-.3, .1, .4]) world.drops.burst(me.x + sin(me.yaw) * o, me.y + .45, me.z + cos(me.yaw) * o, 1, 2.6, me.y, .2); wetK = 1; if (shaking > 0) return wetPose = window.SWIM_POSES.shake(p, time); } }
     if (me.swim || ride?.out) {
       stroke += dt * (4 + 2.6 * speed); wetK = near(wetK, attack ? 0 : 1, 7, dt); idle.stop(); wetPose = window.SWIM_POSES.swim(stroke, clamp(speed / 1.6, 0, 1));
@@ -751,6 +755,15 @@ window.startGame = (T) => {
         catchWave();
       }
     }
+  }
+  /* ---------- крутая скала: кот держится когтями ---------- */
+  let cling = 0, scrape = 0, pebble = 0; // cling — насколько распластался по скале (от 0 до 1), scrape — съезжает ли
+  function moveCling(dt) {
+    const on = world.ground && me.ground && !me.swim && !ride && me.ko <= 0 && dash.left <= 0 && me.y < land(me.x, me.z) + .06, [gx, gz] = on ? world.slope(me.x, me.z) : [0, 0], steep = hypot(gx, gz), keys4 = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD, slide = on && steep > grips(me.x, me.z);
+    const want = !on || attack ? 0 : slide ? 1 : keys4 ? 0 : clamp((steep - .72) / .3, 0, 1); cling = near(cling, want, want > cling ? 7 : 10, dt); scrape = near(scrape, slide ? 1 : 0, 8, dt); if (cling < .02) { cling = 0; return null; }
+    if (want > .1) { me.yaw += wrap(Math.atan2(gx, gz) - me.yaw) * (1 - exp(-7 * want * dt)); me.turn = 0; idle.stop(); } // носом к скале
+    if (slide && (pebble -= dt) < 0) { pebble = .09; const s = sin(me.yaw), c = cos(me.yaw), o = (Math.random() - .5) * .5, l = (Math.random() - .5) * .6, x = me.x + s * l + c * o, z = me.z + c * l - s * o; dust(x, land(x, z) + .03, z, 1, .5, Math.random() < .5 ? '#8d8a84' : '#6f6b64'); } // камешки и пыль из-под когтей
+    return window.clingPose(time, cling, scrape);
   }
   /* ---------- вода: брызги, круги и мокрая шерсть ---------- */
   const WADE_SLOW = .72, WET_TIME = 6; // во сколько раз в воде медленнее и сколько секунд с кота капает
@@ -877,7 +890,7 @@ window.startGame = (T) => {
   }
 
   /* ---------- один кадр ---------- */
-  let time = 0, tilt = 0; // tilt — наклон кота на склоне
+  let time = 0, tilt = 0, bank = 0; // tilt — наклон кота на склоне
   /* карта в углу: рисунок острова один раз, а стрелка-кот двигается */
   const chart = $('#map'); let placeWait = 0;
   if (world.chart) { chart.querySelector('i').append(world.chart); chart.dataset.on = 1; }
@@ -924,18 +937,18 @@ window.startGame = (T) => {
     moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
     cat.group.visible = !inCat; const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
     dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); world.lab?.battle(dt, prey, camera); gather();
-    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveWet(dt) || moveIdle(dt);
+    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveWet(dt) || moveCling(dt) || moveIdle(dt);
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
     const size = HEROES[hero].size;
     // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
-    const flat = !world.ground || !me.ground || me.swim || me.y > land(me.x, me.z) + .06, rise = flat ? 0 : (land(me.x + s * .35, me.z + c * .35) - land(me.x - s * .35, me.z - c * .35)) / .7; tilt = near(tilt, clamp(Math.atan(rise), -.75, .75), 12, dt); const lean = Math.tan(tilt);
-    for (const g of [cat.group, effects]) { g.position.set(me.x, me.y + (me.swim ? .05 * sin(time * 3.1) : 0), me.z); /* на воде кот качается */ g.rotation.set(-tilt, me.yaw, 0, 'YXZ'); }
+    const flat = !world.ground || !me.ground || me.swim || me.y > land(me.x, me.z) + .06, rise = flat ? 0 : (land(me.x + s * .35, me.z + c * .35) - land(me.x - s * .35, me.z - c * .35)) / .7; tilt = near(tilt, clamp(Math.atan(rise), -.75 - .5 * cling, .75 + .5 * cling), 12, dt); const lean = Math.tan(tilt), cross = flat ? 0 : land(me.x + c * .2, me.z - s * .2) - land(me.x - c * .2, me.z + s * .2); bank = near(bank, clamp(Math.atan(cross / .4), -.5, .5) * .8, 10, dt); const over = Math.tan(bank); // bank — наклон вбок, когда идёт поперёк склона
+    for (const g of [cat.group, effects]) { g.position.set(me.x, me.y + (me.swim ? .05 * sin(time * 3.1) : 0), me.z); /* на воде кот качается */ g.rotation.set(-tilt, me.yaw, bank, 'YXZ'); }
     const look = wrap(camYaw + PI - me.yaw);
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
     cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size, vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
-      floor: (x, z) => me.swim || ride ? 0 : (floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean }, dt);
+      floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
       p.age += dt * 1.9; const o = p.s.position; o.x += p.v[0] * dt; o.y += p.v[1] * dt; o.z += p.v[2] * dt;
