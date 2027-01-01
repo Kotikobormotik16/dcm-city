@@ -307,7 +307,8 @@ window.startGame = (T) => {
   let pausedAt = 0, relock = false;
   setInterval(() => { if (document.pointerLockElement || !playing) relock = false; else if (relock && navigator.userActivation?.isActive) capture(); }, 300);
   const resume = () => { play(); capture(); relock = true; };
-  $('#go').onclick = () => { play(); capture(); };
+  $('#go').onclick = () => { play(); capture(); window.SOUND.start().catch(() => {}); };
+  const mute = $('#mute'), muteText = () => { mute.textContent = window.SOUND.mute ? 'Звук: выключен' : 'Звук: включён'; }; mute.hidden = false; muteText(); mute.onclick = () => { window.SOUND.toggle(); muteText(); };
   $('#other').textContent = YARD ? 'На остров' : 'Тренировочная площадка'; $('#other').hidden = false;
   $('#other').onclick = () => { location.search = YARD ? '' : '?map=yard'; };
   if (location.protocol === 'file:' && !YARD) { const b = $('#mode'); b.hidden = false; b.textContent = 'Начать историю заново'; b.onclick = () => story.again(); } // кнопка только для нас: на сайте её нет
@@ -333,7 +334,7 @@ window.startGame = (T) => {
     if (playing) { if (noLock || !document.pointerLockElement) pause(); }
     else if (started && !menu.hidden && performance.now() - pausedAt > 250) { e.preventDefault(); resume(); } // второй раз Esc — снова играем
   });
-  addEventListener('resize', () => { if (bag.open) renderer.render(scene, camera); if (talking) sellers.view(talking, camera); }); // окно поменяло размер, а игра стоит: рисуем кадр заново
+  addEventListener('resize', () => { if (bag.open || (started && !playing && !menu.hidden)) renderer.render(scene, camera); if (talking) sellers.view(talking, camera); }); // окно поменяло размер, а игра стоит: рисуем кадр заново
   // рюкзак на кнопку E. Пока он открыт, время в игре стоит, а мышка свободна
   const openBag = on => { if (on) { playing = false; atlas?.show(false); home?.cancel(); release(); bag.show(true); if (document.pointerLockElement) document.exitPointerLock(); } else { bag.show(false); resume(); } };
   // разговор с продавцом на кнопку F: игра стоит, камера смотрит на продавца, а кота на время прячем
@@ -389,6 +390,8 @@ window.startGame = (T) => {
   // какой сейчас удар: зависит от перчаток. На левой, железной лапе Когтя перчатки нет, поэтому она всегда бьёт как железная
   const styleOf = (paw, both) => { const look = HEROES[hero].look, kind = bag.worn[look]; return !kind ? '' : !both && paw === 'L' && window.WEARERS[look].one ? 'iron' : window.ITEMS[kind].metal; };
   let attack = null, again = false, rest = 0, nextPaw = 'R', shake = 0;
+  // мяукает тот, кем играют. Не на каждое действие, иначе надоест: chance — как часто, gap — сколько секунд потом молчит
+  let hush = 0; const meow = (kind, gap, chance = 1) => { if (Math.random() > chance || (chance < 1 && time < hush)) return; hush = time + gap; window.SOUND.cry(HEROES[hero].look, kind, { gap: .5 }); };
   function startAttack() {
     // считаем удары подряд: каждый третий — с разворотом. Для него нужны силы
     if (sinceHit > COMBO_WAIT || !me.ground) combo = 0;
@@ -397,6 +400,7 @@ window.startGame = (T) => {
     if (combo >= 3) combo = 0;
     const cost = spin ? COMBO_COST : me.ground ? ATTACK_COST : JUMP_ATTACK_COST;
     attack = { p: 0, paw: nextPaw, both: !me.ground, spin, tired: me.stamina < cost, time: spin ? COMBO_TIME : ATTACK_TIME, hitAt: spin ? .6 : ATTACK_HIT, done: false };
+    meow('hit', 4, spin ? .6 : .2);
     attack.style = styleOf(attack.paw, attack.both || spin); attack.move = window.STRIKES[attack.style].move;
     me.stamina = max(0, me.stamina - cost);
     nextPaw = nextPaw === 'R' ? 'L' : 'R'; again = false;
@@ -433,9 +437,9 @@ window.startGame = (T) => {
   const painAt = new T.Vector3(); let pain = 0;
   function loseHealth(amount, from = '') { // from: 'ice' — холод, 'fire' — огонь: такой урон без красной вспышки и толчка
     amount = Math.ceil(amount); me.hp = max(0, me.hp - amount); me.calm = 0;
-    if (!from) { pain = 1; shake = max(shake, 1.1); cat.hurt(Math.random() < .5 ? 1 : -1); }
+    if (!from) { pain = 1; shake = max(shake, 1.1); cat.hurt(Math.random() < .5 ? 1 : -1); if (me.hp > 0) meow('hurt', 2, .6); }
     targetBar.number(amount, painAt.set(me.x, me.y + 1, me.z), camera, false, from || 'mine');
-    if (me.hp === 0) { if (ride) { ride = null; world.wave.put(0, -9, 0, 0, 0); } me.ko = KO_TIME; attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
+    if (me.hp === 0) { if (ride) { ride = null; world.wave.put(0, -9, 0, 0, 0); } me.ko = KO_TIME; meow('tired', 1); attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
     idle.stop(); // больно — не до отдыха
   }
   // Кто-то ударил героя. Во время рывка и полсекунды после удара урон не проходит.
@@ -480,7 +484,7 @@ window.startGame = (T) => {
   function startShield() {
     if (shield.left > 0 || shield.wait > 0 || me.ko > 0) return;
     if (me.stamina < SHIELD_COST) { toast(`Мало сил: для щита нужно ${SHIELD_COST} энергии`); return; }
-    shield.left = SHIELD_TIME; me.stamina -= SHIELD_COST; cat.land(5); dust(me.x, me.y + .1, me.z, 14, 1.6, '#e8f7ff');
+    meow('power', 1); shield.left = SHIELD_TIME; me.stamina -= SHIELD_COST; cat.land(5); dust(me.x, me.y + .1, me.z, 14, 1.6, '#e8f7ff');
   }
   function meltShield() { if (shield.left > 0) { shield.left = 0; shield.wait = SHIELD_WAIT; } }
   function moveShield(dt, time) {
@@ -493,7 +497,7 @@ window.startGame = (T) => {
     if (hide.left > 0 || hide.wait > 0 || me.ko > 0) return;
     if (me.burn > 0) { toast('Огонь выдаёт Алекса! Сначала потуши его'); return; }
     if (me.stamina < HIDE_COST) { toast(`Мало сил: для невидимости нужно ${HIDE_COST} энергии`); return; }
-    hide.left = HIDE_TIME; me.stamina -= HIDE_COST; attack = null; again = false; // начатый удар отменяем, а то он сразу выдаст Алекса
+    meow('purr', 1); /* тихонько: его не должны услышать */ hide.left = HIDE_TIME; me.stamina -= HIDE_COST; attack = null; again = false; // начатый удар отменяем, а то он сразу выдаст Алекса
     dust(me.x, me.y + .25, me.z, 14, 1.3, '#26303a');
   }
   function endHide() { if (hide.left > 0) { hide.left = 0; hide.wait = HIDE_WAIT; dust(me.x, me.y + .25, me.z, 10, 1, '#26303a'); } }
@@ -508,7 +512,7 @@ window.startGame = (T) => {
   function startMouse() {
     if (bomb.toss || bomb.wait > 0 || mouse.flying || me.ko > 0 || attack) return;
     if (me.stamina < MOUSE_COST) { toast(`Мало сил: для мышки нужно ${MOUSE_COST} энергии`); return; }
-    idle.stop(); me.stamina -= MOUSE_COST; bomb.wait = MOUSE_WAIT; bomb.toss = { p: 0, yaw: camYaw + PI, foe: null, done: false };
+    idle.stop(); meow('power', 1); window.SOUND.cry('mouse', 'hello', { at: me, gap: 1 }); me.stamina -= MOUSE_COST; bomb.wait = MOUSE_WAIT; bomb.toss = { p: 0, yaw: camYaw + PI, foe: null, done: false };
     // помогаем прицелиться: если противник почти на линии броска, кидаем точно в него
     let best = .4;
     for (const [foe, x, z, alive] of [[target, target.top.x, target.top.z, target.state === 'стоит'], ...mob.map(q => [q, q.at.x, q.at.z, q.alive])]) {
@@ -572,7 +576,7 @@ window.startGame = (T) => {
     const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), r = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), l = hypot(f, r);
     // держишь клавишу — летим туда, не держишь — туда, куда смотрит кот
     dash.x = l ? (-sin(camYaw) * f + cos(camYaw) * r) / l : sin(me.yaw); dash.z = l ? (-cos(camYaw) * f - sin(camYaw) * r) / l : cos(me.yaw);
-    dash.left = DASH_TIME; dash.wait = DASH_WAIT; me.stamina -= DASH_COST;
+    meow('jump', 6, .35); dash.left = DASH_TIME; dash.wait = DASH_WAIT; me.stamina -= DASH_COST;
     attack = null; again = false; rest = 0; // рывок прерывает удар
     if (me.ground) dust(me.x, me.y, me.z, 8, .9);
   }
@@ -629,7 +633,7 @@ window.startGame = (T) => {
   function choose(i) {
     if (i === hero || !HEROES[i].cat || !story.has(HEROES[i].look) || me.ko > 0) return;
     endHide(); hide.k = 0; cat.ghost(0); meltShield(); idle.stop(); bomb.toss = null; // щит умеет держать только Пурга, а мышка есть только у Когтя
-    hero = i; cat = HEROES[i].cat; bar();
+    hero = i; cat = HEROES[i].cat; bar(); if (started) meow('hello', .8);
     for (const h of HEROES) if (h.cat) h.cat.group.visible = h.cat === cat;
     $('#ko').textContent = HEROES[i].name + ' без сил…';
   }
@@ -699,7 +703,7 @@ window.startGame = (T) => {
   const grips = (x, z) => mix(world.hold(x, z), .12, clamp((land(x, z) - base) / OFF_TRAIL * 2 - 1, 0, 1)), slippery = (x, z) => land(x, z) - base > OFF_TRAIL * .4 && hypot(...world.slope(x, z)) > grips(x, z); // невысоко прыгать можно, иначе из ямы не выбраться
   const touch = () => { if (moved || world.onPath(me.x, me.z)) base = me.y; else base = min(base, me.y); moved = false; }; // лапы коснулись земли
   /* волна-спасатель: подхватывает уставшего кота и несёт к ближайшему берегу */
-  let ride = null, shaking = 0, stroke = 0, ringWait = 0, wetK = 0, wetPose = null; const SHAKE_TIME = 1.7;
+  let ride = null, mustShake = false /* вылезет на берег — отряхнётся */, shaking = 0, stroke = 0, ringWait = 0, wetK = 0, wetPose = null; const SHAKE_TIME = 1.7;
   const landing = ({ x, z } = me) => { // ищем ближайший берег, до которого нет преград
     let best = null; for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI, dx = sin(a), dz = cos(a); let r = 1; while (r < (best ? best.r : 170) && land(x + dx * r, z + dz * r) < .3) r += .6; if (r >= (best ? best.r : 170)) continue; let e = .9; while (e < 5 && hypot(...world.slope(x + dx * (r + e), z + dz * (r + e))) > .75) e += .4; if (e >= 5 || land(x + dx * (r + e), z + dz * (r + e)) > 2 || r + e >= (best ? best.r : 175)) continue; // на крутом берегу кот съедет обратно в воду: ищем место поровнее
       if (rayHit([x, .6, z], [dx, 0, dz], r + e + .5, .35) >= r + e + .5) best = { r: r + e, a }; }
@@ -713,22 +717,38 @@ window.startGame = (T) => {
     let to = landing(); const out = to ? null : wayOut(); if (out) to = out.to; dash.left = 0; attack = null; again = false; bomb.toss = null; idle.stop(); Object.assign(me, { vx: 0, vy: 0, vz: 0, burn: 0, swim: false, ground: true, sprint: false }); wetToast = 6;
     if (!to) { [me.x, me.z] = dryAt; me.y = floorAt(me.x, me.z, dryAt[2] + .3); camY = me.y; shaking = SHAKE_TIME; return; } // берег не нашли: просто просыпается на последнем сухом месте
     const log = !!world.pond && hypot(me.x - world.pond.x, me.z - world.pond.z) < world.pond.r + 9; // в озере вместо волны — бревно
-    ride = { log, at: [me.x, me.z], x: out ? out.x : me.x, z: out ? out.z : me.z, out: out && { x: me.x, z: me.z, a: out.a, t: 0, time: out.r / 2.6 }, a: to.a, r: to.r, t: 0, time: (log ? clamp(to.r / 3, 1.6, 7) : clamp(to.r / 9, 1.3, 6)) + .7, yaw: me.yaw, wet: 0 }; toast(log ? 'Силы кончились! Но тут всплыло старое бревно' : 'Силы кончились! Но волна несёт кота к берегу');
+    ride = { log, x: out ? out.x : me.x, z: out ? out.z : me.z, out: out && { x: me.x, z: me.z, a: out.a, t: 0, time: out.r / 2.6 }, a: to.a, r: to.r, t: 0, time: clamp(to.r / 9, 1.3, 6) + .7, yaw: me.yaw, wet: 0 }; toast(log ? 'Силы кончились! Но тут всплыло старое бревно' : 'Силы кончились! Но волна несёт кота к берегу');
+  }
+  // Бревно в озере. Всплывает сбоку → кот подплывает и хватается лапами → плывут рядом → на мелком месте бревно останавливается, и кот его отпускает
+  const RISE = 1.1, GRAB = .7, BESIDE = 1.15, HOLD = .4, LOG_SPEED = 2; // сколько секунд всплывает, за сколько кот хватается, на каком расстоянии всплывает и на каком кот держится
+  function moveLog(R, dt) {
+    const s = sin(R.a), c = cos(R.a), L = world.log.LONG, depth = (x, z) => Math.max(land(x, z), land(x + s * L, z + c * L), land(x - s * L, z - c * L));
+    if (!R.side) { // с какой стороны глубже, там и всплывёт
+      R.side = depth(R.x + c * BESIDE, R.z - s * BESIDE) < depth(R.x - c * BESIDE, R.z + s * BESIDE) ? 1 : -1; R.v = 0; R.lx = R.x + c * BESIDE * R.side; R.lz = R.z - s * BESIDE * R.side; for (let i = 0; i < 12 && depth(R.lx, R.lz) > -.75; i++) { R.lx -= s * .25; R.lz -= c * .25; }
+    }
+    R.t += dt; const up = clamp(R.t / RISE, 0, 1), g = R.g = clamp((R.t - RISE) / GRAB, 0, 1), e = g * g * (3 - 2 * g), tip = land(R.lx + s * L, R.lz + c * L);
+    if (g === 1) { R.v = min(LOG_SPEED, R.v + dt * 1.6, .35 + max(0, -.3 - tip) * 2.2); R.lx += s * R.v * dt; R.lz += c * R.v * dt; }
+    world.log.put(R.lx, R.lz, R.a, up);
+    const x = mix(R.x, R.lx - c * HOLD * R.side - s * .1, e), z = mix(R.z, R.lz + s * HOLD * R.side - c * .1, e);
+    me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.y = max(land(x, z), mix(-FLOAT, -.4, e)); me.turn = 0; me.ground = true; me.wet = WET_TIME;
+    me.yaw += wrap(R.a + R.side * mix(PI / 2, .95, e) - me.yaw) * (1 - exp(-5 * dt)); // сначала поворачивается к бревну, потом немного вперёд
+    if ((R.wet -= dt) < 0) { R.wet = up < 1 ? .12 : .4; world.wave.ring(R.lx - s * L * R.v * .3, R.lz - c * L * R.v * .3, up < 1 ? .9 : 1.2); if (up < 1) { const k = (Math.random() * 2 - 1) * L; world.drops.burst(R.lx + s * k, 0, R.lz + c * k, 4, 1.3, 0, .25); } }
+    if (g === 1 && (tip > -.32 || land(x, z) > -FLOAT + .06 || R.t > 20)) { ride = null; mustShake = true; me.vx = s * .8; me.vz = c * .8; me.stamina = max(me.stamina, 30); world.drops.burst(me.x, 0, me.z, 10, 1.5, 0, .3); toast('Берег уже близко! Дальше сам'); } // управление сразу у игрока
   }
   function moveRide(dt) {
     const R = ride;
     if (R.out) { const o = R.out; o.t += dt; const k = clamp(o.t / o.time, 0, 1), e = k * k * (3 - 2 * k), x = mix(o.x, R.x, e), z = mix(o.z, R.z, e); me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.y = -FLOAT; me.yaw += wrap(o.a - me.yaw) * (1 - exp(-5 * dt)); me.turn = 0; me.ground = true; me.wet = WET_TIME; if (k >= 1) R.out = null; return; } // сначала течение выносит из-под причала
+    if (R.log) return moveLog(R, dt);
     R.t += dt; const q = clamp((R.t - .7) / (R.time - .7), 0, 1), k = q * q * (3 - 2 * q) * .5 + q * .5, high = clamp(R.t / .7, 0, 1) * clamp((1 - q) / .16, 0, 1), s = sin(R.a), c = cos(R.a), x = R.x + s * R.r * k, z = R.z + c * R.r * k; // .7 секунды волна растёт под котом, потом бежит
     me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.yaw += wrap(R.a - me.yaw) * (1 - exp(-4 * dt)); me.turn = 0; const h = land(x, z);
-    if (R.log) { if (h < -.25) R.at = [x, z]; const up = clamp(R.t / .7, 0, 1); world.log.put(...R.at, R.a, up); me.y = max(h, mix(-FLOAT, world.log.TOP * clamp((.3 - h) / .4, 0, 1), up)); me.ground = true; me.wet = WET_TIME; if ((R.wet -= dt) < 0) { R.wet = .45; world.wave.ring(...R.at, 1.3); } }
-    else { me.y = max(h, -FLOAT + high * (.95 + .08 * sin(R.t * 7))); me.ground = true; me.wet = WET_TIME;
-    world.wave.put(x - s * .25, max(-.05, h - .05), z - c * .25, R.a, high); if ((R.wet -= dt) < 0) { R.wet = .05; const o = (Math.random() - .5) * 3.4; world.drops.burst(x + s * .5 + c * o, max(0, h) + .8 * high, z + c * .5 - s * o, 3, 1.6, max(0, h), .3); } }
+    me.y = max(h, -FLOAT + high * (.95 + .08 * sin(R.t * 7))); me.ground = true; me.wet = WET_TIME;
+    world.wave.put(x - s * .25, max(-.05, h - .05), z - c * .25, R.a, high); if ((R.wet -= dt) < 0) { R.wet = .05; const o = (Math.random() - .5) * 3.4; world.drops.burst(x + s * .5 + c * o, max(0, h) + .8 * high, z + c * .5 - s * o, 3, 1.6, max(0, h), .3); }
     if (q < 1) return; world.wave.put(0, -9, 0, 0, 0); ride = null; shaking = SHAKE_TIME; Object.assign(me, { vx: 0, vz: 0, y: floorAt(me.x, me.z, me.y + .3) }); touch(); world.drops.burst(me.x, me.y + .2, me.z, 30, 2.2, me.y, .6);
   }
   // какую позу показывает мокрый кот: плывёт, едет на волне или отряхивается
   function moveWet(dt) {
     if (!world.wave) return null; const speed = hypot(me.vx, me.vz);
-    if (ride && !ride.out) { wetK = 1; return wetPose = ride.log ? window.SWIM_POSES.log(ride.t) : window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
+    if (ride && !ride.out) { wetK = 1; return wetPose = ride.log ? window.SWIM_POSES.log(ride.t, ride.g || 0, clamp((ride.v || 0) / 2, 0, 1)) : window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
     if (shaking > 0) { if (me.ko > 0 || shaking < SHAKE_TIME * .7 && (attack || !me.ground || speed > 1.2)) shaking = 0; else { shaking -= dt; const p = 1 - shaking / SHAKE_TIME; if (p > .34 && p < .88) for (const o of [-.3, .1, .4]) world.drops.burst(me.x + sin(me.yaw) * o, me.y + .45, me.z + cos(me.yaw) * o, 1, 2.6, me.y, .2); wetK = 1; if (shaking > 0) return wetPose = window.SWIM_POSES.shake(p, time); } }
     if (me.swim || ride?.out) {
       stroke += dt * (4 + 2.6 * speed); wetK = near(wetK, attack ? 0 : 1, 7, dt); idle.stop(); wetPose = window.SWIM_POSES.swim(stroke, clamp(speed / 1.6, 0, 1));
@@ -745,8 +765,9 @@ window.startGame = (T) => {
     const stop = dir => { const go = ((me.x - ox) * nx + (me.z - oz) * nz) * dir, v = (me.vx * nx + me.vz * nz) * dir; if (go > 0) { me.x -= nx * go * dir; me.z -= nz * go * dir; } if (v > 0) { me.vx -= nx * v * dir; me.vz -= nz * v * dir; } }; // не пускаем вверх (1) или вниз (−1) по склону
     // прыгнул в скалу: дальше неё не пускаем. Раньше игра сама поднимала кота на высоту скалы, и по стене можно было «допрыгать» до вершины
     if (!me.ground && h > me.y && steep > STEEP) { stop(1); if (land(me.x, me.z) > me.y) { me.x = ox; me.z = oz; } }
-    if (onLand && steep > STEEP) { stop(1); const k = min(6, 1.2 + (steep - STEEP) * 9) * dt; me.x -= nx * k; me.z -= nz * k; me.slip = slippery(me.x, me.z); me.sprint = false; if ((slipTime += dt) > .7 && wetToast < 0) { wetToast = 8; toast('Слишком круто и скользко! Иди по тропе'); } } else if (onLand) slipTime = 0; // слишком круто: съезжает и оттолкнуться не может
+    if (onLand && steep > STEEP) { slipAt = time; stop(1); const k = min(6, 1.2 + (steep - STEEP) * 9) * dt; me.x -= nx * k; me.z -= nz * k; me.slip = slippery(me.x, me.z); me.sprint = false; if ((slipTime += dt) > .7 && wetToast < 0) { wetToast = 8; toast('Слишком круто и скользко! Иди по тропе'); } } else if (onLand) slipTime = 0; // слишком круто: съезжает и оттолкнуться не может
     // глубоко: лапы не достают до дна, и кот плывёт. Плыть медленно и тяжело, силы кончаются, и тогда волна выносит его на берег
+    if (mustShake && h > .05 && me.ground && !me.swim) { mustShake = false; shaking = SHAKE_TIME; }
     const was = me.swim; me.swim = me.ground && h < -FLOAT && me.y < -FLOAT + .1 && me.ko <= 0;
     if (me.swim) {
       me.sprint = false; me.stamina = max(0, me.stamina - (hypot(me.vx, me.vz) > .5 ? SWIM_COST : SWIM_COST * .6) * dt);
@@ -757,13 +778,13 @@ window.startGame = (T) => {
     }
   }
   /* ---------- крутая скала: кот держится когтями ---------- */
-  let cling = 0, scrape = 0, pebble = 0; // cling — насколько распластался по скале (от 0 до 1), scrape — съезжает ли
+  const soft = { x: 0, y: 0, z: 0 }; let slipAt = -9, sway = 0, slideWait = 0, cling = 0, scrape = 0, pebble = 0; // cling — насколько распластался по скале (от 0 до 1), scrape — съезжает ли
   function moveCling(dt) {
-    const on = world.ground && me.ground && !me.swim && !ride && me.ko <= 0 && dash.left <= 0 && me.y < land(me.x, me.z) + .06, [gx, gz] = on ? world.slope(me.x, me.z) : [0, 0], steep = hypot(gx, gz), keys4 = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD, slide = on && steep > grips(me.x, me.z);
+    const on = world.ground && me.ground && !me.swim && !ride && me.ko <= 0 && dash.left <= 0 && me.y < land(me.x, me.z) + .06, [gx, gz] = on ? world.slope(me.x, me.z) : [0, 0], steep = hypot(gx, gz), keys4 = keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD, over = on && (steep > grips(me.x, me.z) || time - slipAt < .12); slideWait = over ? .35 : max(0, slideWait - dt); const slide = on && slideWait > 0; /* на бугорках не переключается туда-сюда */ sway += dt * (1 + 1.2 * scrape);
     const want = !on || attack ? 0 : slide ? 1 : keys4 ? 0 : clamp((steep - .72) / .3, 0, 1); cling = near(cling, want, want > cling ? 7 : 10, dt); scrape = near(scrape, slide ? 1 : 0, 8, dt); if (cling < .02) { cling = 0; return null; }
     if (want > .1) { me.yaw += wrap(Math.atan2(gx, gz) - me.yaw) * (1 - exp(-7 * want * dt)); me.turn = 0; idle.stop(); } // носом к скале
     if (slide && (pebble -= dt) < 0) { pebble = .09; const s = sin(me.yaw), c = cos(me.yaw), o = (Math.random() - .5) * .5, l = (Math.random() - .5) * .6, x = me.x + s * l + c * o, z = me.z + c * l - s * o; dust(x, land(x, z) + .03, z, 1, .5, Math.random() < .5 ? '#8d8a84' : '#6f6b64'); } // камешки и пыль из-под когтей
-    return window.clingPose(time, cling, scrape);
+    return window.clingPose(time, sway, cling, scrape);
   }
   /* ---------- вода: брызги, круги и мокрая шерсть ---------- */
   const WADE_SLOW = .72, WET_TIME = 6; // во сколько раз в воде медленнее и сколько секунд с кота капает
@@ -803,7 +824,7 @@ window.startGame = (T) => {
 
     // прыжок: прощаем нажатие чуть раньше или чуть позже, чем нужно
     me.sinceJumpKey += dt; me.sinceGround = me.ground && !me.slip ? 0 : me.sinceGround + dt;
-    if (on && me.sinceJumpKey < .13 && me.sinceGround < .1) { me.vy = JUMP * (HEROES[hero].jump || 1) * (me.swim ? .7 : 1); me.ground = false; me.stamina = max(0, me.stamina - JUMP_COST); me.sinceGround = me.sinceJumpKey = 9; dust(me.x, me.y, me.z, 4, .5); }
+    if (on && me.sinceJumpKey < .13 && me.sinceGround < .1) { me.vy = JUMP * (HEROES[hero].jump || 1) * (me.swim ? .7 : 1); me.ground = false; me.stamina = max(0, me.stamina - JUMP_COST); me.sinceGround = me.sinceJumpKey = 9; dust(me.x, me.y, me.z, 4, .5); meow('jump', 7, .3); }
 
     // энергия: ускорение тратит, отдых и обычный бег возвращают. В воздухе не меняется
     if (me.ground && !dashing) {
@@ -921,7 +942,7 @@ window.startGame = (T) => {
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
   /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */
   const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, bag, purse, onJoin: bar, SUN, loot: q => loot(LOOT_THUG, q) });
-  if (world.lab) world.lab.env = { SUN, rooms: world.rooms, floorAt, close, hour: () => world.sky.state.hour, toast, me, see, dust, fly: hits.fly, loot, shake: k => { shake = max(shake, k); }, freeze: on => { if (on) { playing = false; atlas?.show(false); release(); idle.stop(); attack = null; $('#hint').hidden = true; if (document.pointerLockElement) document.exitPointerLock(); } else resume(); }, squad: () => HEROES.every(h => story.has(h.look)), move: (x, y, z, yaw) => { atlas?.show(false); idle.stop(); attack = null; dash.left = 0; Object.assign(me, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true, slip: false }); camYaw = yaw + PI; camPitch = .2; camY = y; world.layer?.(y); touch(); } };
+  if (world.lab) world.lab.env = { SUN, rooms: world.rooms, floorAt, close, hour: () => world.sky.state.hour, toast, me, see, dust, look: () => HEROES[hero].look, fly: hits.fly, face: (x, z, k) => { camYaw += wrap(Math.atan2(x - me.x, z - me.z) + PI - camYaw) * k; }, loot, shake: k => { shake = max(shake, k); }, freeze: on => { if (on) { playing = false; atlas?.show(false); release(); idle.stop(); attack = null; $('#hint').hidden = true; if (document.pointerLockElement) document.exitPointerLock(); } else resume(); }, squad: () => HEROES.every(h => story.has(h.look)), move: (x, y, z, yaw) => { atlas?.show(false); idle.stop(); attack = null; dash.left = 0; Object.assign(me, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true, slip: false }); camYaw = yaw + PI; camPitch = .2; camY = y; world.layer?.(y); touch(); } };
   const crew = world.ship ? window.makeCrew(T, SUN, scene, { story }) : null; // команда пиратского корабля
   function startTalk() {
     quest.start(me); playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
@@ -942,12 +963,13 @@ window.startGame = (T) => {
     const size = HEROES[hero].size;
     // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
     const flat = !world.ground || !me.ground || me.swim || me.y > land(me.x, me.z) + .06, rise = flat ? 0 : (land(me.x + s * .35, me.z + c * .35) - land(me.x - s * .35, me.z - c * .35)) / .7; tilt = near(tilt, clamp(Math.atan(rise), -.75 - .5 * cling, .75 + .5 * cling), 12, dt); const lean = Math.tan(tilt), cross = flat ? 0 : land(me.x + c * .2, me.z - s * .2) - land(me.x - c * .2, me.z + s * .2); bank = near(bank, clamp(Math.atan(cross / .4), -.5, .5) * .8, 10, dt); const over = Math.tan(bank); // bank — наклон вбок, когда идёт поперёк склона
-    for (const g of [cat.group, effects]) { g.position.set(me.x, me.y + (me.swim ? .05 * sin(time * 3.1) : 0), me.z); /* на воде кот качается */ g.rotation.set(-tilt, me.yaw, bank, 'YXZ'); }
+    { const calm = cling > .05 && hypot(me.x - soft.x, me.y - soft.y, me.z - soft.z) < 1.5 ? 1 - exp(-mix(40, 11, cling) * dt) : 1; for (const k of ['x', 'y', 'z']) soft[k] += (me[k] - soft[k]) * calm; } // на скале кот скользит плавно, а не дрожит на каждом бугорке
+    for (const g of [cat.group, effects]) { g.position.set(soft.x, soft.y + (me.swim ? .05 * sin(time * 3.1) : 0), soft.z); /* на воде кот качается */ g.rotation.set(-tilt, me.yaw, bank, 'YXZ'); }
     const look = wrap(camYaw + PI - me.yaw);
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
-    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size, vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
+    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
@@ -968,10 +990,14 @@ window.startGame = (T) => {
   function loop(now) {
     const real = (now - last) / 1000, dt = min(.05, real); last = now;
     if (!document.hidden && real < .5) { slow = real > 1 / 40 ? slow + real : max(0, slow - real * 2); quick = real < 1 / 55 ? quick + real : max(0, quick - real * 4); if (slow > 1.5 && level < STEPS.length - 1) { setLevel(level + 1); slow = quick = 0; } else if (quick > 20 && level && ups) { ups--; setLevel(level - 1); quick = 0; } }
-    if (dt > 0 && !window.dcm.stop && !bag.open && (!world.lab?.game || world.lab.game.live)) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
+    const paused = started && !playing && !menu.hidden; // нажали Esc: время стоит, картинка замерла
+    window.SOUND.hold(paused || document.hidden); { const E = window.SOUND.ear; E.x = me.x; E.y = me.y; E.z = me.z; E.yaw = camYaw; }
+    if (dt > 0 && !dcm.stop && !paused && !bag.open && (!world.lab?.game || world.lab.game.live)) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
     requestAnimationFrame(loop);
   }
-  window.dcm = { hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
+  // пульт для проверок. На сайте снаружи видно только, идёт ли игра: иначе в консоли можно выдать себе что угодно
+  const dcm = { hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
+  window.dcm = window.SITE && !/Headless/.test(navigator.userAgent) ? Object.freeze({ get playing() { return playing; } }) : dcm;
   // первые кадры рисуем со всеми героями сразу, чтобы потом они переключались и исчезали без задержки
   frame(.016); for (const k of [.5, 0]) { HEROES[3].cat?.ghost(k); renderer.render(scene, camera); }
   // картинку с лампами и без ламп видеокарта готовит отдельно. Готовим обе заранее, чтобы вечером игра не дёрнулась

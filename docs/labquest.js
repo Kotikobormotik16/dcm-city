@@ -129,14 +129,14 @@ window.makeLabQuest = (T, scene, ctx) => {
   // tree — шаги разговора: { who, p — что говорит, a — ответы [текст, следующий шаг] }. Шаг end — конец, тогда вызываем done
   const page = document.querySelector('#talk'); page.addEventListener('click', e => { const b = e.target.closest('button'); if (b && game?.live) game.press(b.dataset.to); });
   function talk(tree, done) {
-    let who = '', step = 'start'; const G = { live: true, get step() { return step; },
-      draw() { const q = tree[step]; who = q.who || who; page.hidden = false; page.innerHTML = `<section><h2>${who}</h2><p>${q.p}</p><div>${q.a.map(([text, to]) => `<button type="button" data-to="${to}">${text}</button>`).join('')}</div></section>`; page.querySelector('button').focus(); },
-      press(to) { if (to === 'end') { shut(); done(); } else { step = to; G.draw(); } }, key(c) { if (c === 'KeyF' || c === 'Enter' || c === 'Space') (document.activeElement.closest?.('#talk button') || page.querySelector('button')).click(); else if (c.startsWith('Arrow')) { const B = [...page.querySelectorAll('button')], i = B.indexOf(document.activeElement); B[(i + (c === 'ArrowRight' || c === 'ArrowDown' ? 1 : B.length - 1)) % B.length].focus(); } },
+    let who = '', step = 'start', said = ''; const G = { live: true, get step() { return step; },
+      draw() { const q = tree[step]; who = q.who || who; page.hidden = false; page.innerHTML = `<section><h2>${who}</h2><p>${q.p}</p><div>${q.a.map(([text, to]) => `<button type="button" data-to="${to}">${text}</button>`).join('')}</div></section>`; page.querySelector('button').focus(); window.SOUND.talk(who, q.p, env().look?.(), said); said = ''; },
+      press(to) { said = tree[step].a.find(q => q[1] === to)?.[0] || ''; if (to === 'end') { shut(); done(); } else { step = to; G.draw(); } }, key(c) { if (c === 'KeyF' || c === 'Enter' || c === 'Space') (document.activeElement.closest?.('#talk button') || page.querySelector('button')).click(); else if (c.startsWith('Arrow')) { const B = [...page.querySelectorAll('button')], i = B.indexOf(document.activeElement); B[(i + (c === 'ArrowRight' || c === 'ArrowDown' ? 1 : B.length - 1)) % B.length].focus(); } },
     }; game = G; env().freeze(true); G.draw();
   }
   let boss = null, kitten = null;
   function friends() { boss ??= window.makeBoss(T, scene, { A, state, save, close, doors, bots, talk, env }); boss.load(env().SUN); pet(); }
-  function pet() { kitten ??= window.makeKitten(T, scene, { A, group, state, save, talk, travel, leave, rooms: env().rooms, env }); kitten.load(env().SUN); }
+  function pet() { kitten ??= window.makeKitten(T, scene, { A, group, state, save, talk, travel, leave, rooms: env().rooms, env, farewell: () => boss.goodbye() }); kitten.load(env().SUN); }
 
   return {
     build, bots, talk, friends, pet, get boss() { return boss; }, get kitten() { return kitten; }, SIGNS, wires, lock, BEAMS, get game() { return game; }, shut, open,

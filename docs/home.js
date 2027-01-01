@@ -29,8 +29,8 @@ window.makeHome = (T, scene, K, rooms, { ground, close, trial = false }) => {
   const S = own[0].S, balls = window.makeBalls(T, scene, [], { ground, close, water: () => -99, drops: null, ripple() {} });
   // things — всё, что стоит в доме. kind — что это, r — на каком этаже, x и z — место, t — четверти поворота
   let things = [], carry = null, shown = own.map(() => null);
-  if (!trial) try { things = JSON.parse(localStorage.getItem(KEY)).filter(q => KIT[q.kind] && own[q.r]); } catch {}
-  const save = () => { if (!trial) try { localStorage.setItem(KEY, JSON.stringify(things.map(({ kind, r, x, z, t }) => ({ kind, r, x: +x.toFixed(3), z: +z.toFixed(3), t })))); } catch {} };
+  if (!trial) try { things = JSON.parse(SAVE.getItem(KEY)).filter(q => KIT[q.kind] && own[q.r]); } catch {}
+  const save = () => { if (!trial) try { SAVE.setItem(KEY, JSON.stringify(things.map(({ kind, r, x, z, t }) => ({ kind, r, x: +x.toFixed(3), z: +z.toFixed(3), t })))); } catch {} };
   const half = (kind, t) => { const k = KIT[kind], [w, d] = k.ball ? [k.ball.r * 2, k.ball.r * 2] : k.size; return t % 2 ? [d / 2, w / 2] : [w / 2, d / 2]; };
   const floorY = r => S.y + own[r].y;
 

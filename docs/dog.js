@@ -33,7 +33,8 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
   const at = { x: home?.[0][0] ?? 0, y: 0, z: home?.[0][1] ?? 0, vx: 0, vz: 0, vy: 0, yaw: 0, turn: 0 };
   let base = 0, hop = 0, on = !town, skip = 0, fell = 0; // base — высота земли под псом, hop — на сколько он подпрыгнул, on — на службе ли он сейчас
   let state = 'сторожит', t = 0, hp = HEALTH, point = 0, wait = 1, leapWait = 1.5, quiet = 9, circle = 1, done = false, aim = 0, lost = false, brag = 0, chill = 0, seenX = 0, seenZ = 0, goX = 0, goZ = 0, sniff = 0, stun = STUN_TIME, fresh = true; // fresh — кота только что заметили: сначала надо зарычать
-  const go = (name) => { state = name; t = 0; done = false; };
+  const bark = (kind, gap, gain = 1) => window.SOUND.cry(self?.voice || 'dog', kind, { at, id: self?.voice ? undefined : num, gap, gain }), num = window.dogCount = (window.dogCount || 0) + 1; // num — номер пса: у каждого своя высота голоса
+  const go = (name) => { if (on && name !== state) { if (name === 'рычит') bark('purr', 5); else if (name === 'лежит') bark('tired', 2); else if (name === 'гонится' && ['сторожит', 'ищет'].includes(state)) bark('hello', 6); else if (name === 'бьёт') bark('power', 3); } state = name; t = 0; done = false; };
   // ударил по щиту: отлетает назад и замерзает
   const bounce = () => { chill = CHILL_TIME; at.vx = -sin(at.yaw) * 3.5; at.vz = -cos(at.yaw) * 3.5; body.hurt(1); };
   const top = new T.Vector3(), chest = new T.Vector3(), ball = new T.Sphere(new T.Vector3(), 1.3), frustum = new T.Frustum(), view = new T.Matrix4();
@@ -54,7 +55,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
     hit(damage, d, strong, sneak) { // sneak — ударили из невидимости
       if (!self.alive) return false;
       hp = max(0, hp - damage); quiet = 0; if (town) town.struck(self, hp === 0);
-      body.hurt(sign(d[0] * cos(at.yaw) - d[1] * sin(at.yaw)) || 1);
+      body.hurt(sign(d[0] * cos(at.yaw) - d[1] * sin(at.yaw)) || 1); if (hp > 0 && Math.random() < .5) bark('hurt', 1.5);
       const push = strong ? 5 : 1.6; at.vx += d[0] * push; at.vz += d[1] * push;
       if (hp === 0) { chill = 0; go('лежит'); }
       else if (strong && !town?.tough?.(self) && state !== 'прыгает' && !(state === 'оглушена' && t < stun - STUN_TIME)) { go('оглушена'); stun = sneak ? DAZE_TIME : STUN_TIME; } // третий удар сбивает атаку

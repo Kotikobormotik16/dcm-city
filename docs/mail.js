@@ -26,8 +26,8 @@ window.makeMail = (T, scene, { world, bag, purse, sellers }) => {
 
   /* ---------- что помним ---------- */
   let job = null, done = 0, offers = [];
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify({ job, done })); } catch {} };
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { done = s.done > 0 ? floor(s.done) : 0; if (s.job && place(s.job.id) && KINDS.includes(s.job.kind)) job = make(place(s.job.id), s.job.kind); } } catch {}
+  const save = () => { try { SAVE.setItem(KEY, JSON.stringify({ job, done })); } catch {} };
+  try { const s = JSON.parse(SAVE.getItem(KEY)); if (s) { done = s.done > 0 ? floor(s.done) : 0; if (s.job && place(s.job.id) && KINDS.includes(s.job.kind)) job = make(place(s.job.id), s.job.kind); } } catch {}
   for (const k of KINDS) while (bag.count(k) && !(job?.kind === k && bag.count(k) === 1)) bag.take(k); // посылка в рюкзаке и заказ всегда вместе
   if (job && !bag.count(job.kind) && bag.add(job.kind)) job = null;
   // три заказа на выбор: близкий, средний и далёкий

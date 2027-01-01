@@ -12,6 +12,7 @@ window.makeBoss = (T, scene, ctx) => {
 
   let dog = null, bar = null, hero = null, mode = 'ждёт', t = 0, line = 0, slamWait = 6, phase = 0, lastX = 0, lastZ = 0, second = -1, loading = false, post = { x: 0, z: 0, yaw: 0 };
   const bubble = window.makeBubble(T, scene), helpers = bots.filter(b => b.extra), calm = () => state.boss || state.beat, seat = ([x, z, yaw]) => { post = { x: A.x + x, z: A.z + z, yaw }; };
+  bubble.who = 'klyk';
   const within = (x, z, pad = 0) => abs(x - A.x) < 20 - pad && z - A.z < -17 - pad && z - A.z > -57 + pad;
 
   /* ---------- волна от удара: через неё надо перепрыгнуть или спрятаться за колонной ---------- */
@@ -42,7 +43,7 @@ window.makeBoss = (T, scene, ctx) => {
   };
   async function load(SUN) { // лепит помощник, пока игрок идёт по лаборатории
     if (loading) return; loading = true; const helper = window.makeHelper(T, SUN), look = window.DOG.clean(window.DOG.saved.find(q => q.name === 'Клык').look), body = await helper.build('dog', look, .6); helper.stop(); body.group.scale.setScalar(BIG);
-    dog = window.makePolice(T, SUN, scene, { town: rules, body, look, health: HEALTH }); dog.still = false; bar = window.makeHealthBar(T, 'Клык'); home();
+    dog = window.makePolice(T, SUN, scene, { town: rules, body, look, health: HEALTH }); dog.still = false; dog.voice = 'klyk'; bar = window.makeHealthBar(T, 'Клык'); home();
   }
   function home() { // стоит на своём месте и ждёт
     still(); bubble.stop(); mode = calm() ? 'мир' : 'ждёт'; phase = 0; line = 0; slamWait = 5; const p = calm() ? REST : START; seat(p); dog.place(A.x + p[0], A.z + p[1], p[2]); for (const b of helpers) b.sleep();
@@ -56,8 +57,17 @@ window.makeBoss = (T, scene, ctx) => {
     test: { p: 'Ещё какие! Сорок рецептов тёплого молока. От тридцать девятого он чихал. Хотел вырастить грозного пса, а он мурчит!', a: [['Ему нужен дом, а не подвал', 'home']] },
     home: { p: 'Знаю… Забирайте. Дверь за моей лежанкой открыта. И молоко ему давайте тёплое, слышите? Тёплое!', a: [['Обещаем!', 'end']] },
   };
+  // Клык провожает: без него круг на полу — просто рисунок
+  const BYE = {
+    start: { who: 'Клык', p: 'Стойте! Куда это вы пешком? Через мороз и роботов, с таким маленьким? Ну уж нет!', a: [['А как тогда?', 'pad']] },
+    pad: { p: 'Вон там, возле ящиков, зелёный круг. Встаньте в него вместе и сразу окажетесь у себя дома. Я по нему молоко таскал.', a: [['Почему же он не горел?', 'off'], ['Спасибо, Клык!', 'last']] },
+    off: { p: 'Так кнопка-то у меня! Мелкий все лапы об неё стёр, сбежать хотел. А я боялся: замёрзнет ведь один…', a: [['Теперь он будет не один', 'last']] },
+    last: { p: 'Включаю. Ну, мелкий… молоко пей тёплое. И это… заходите в гости, что ли.', a: [['Обязательно!', 'end']] },
+  };
+  let bye = false; // идёт ли прощание
+  function goodbye() { bye = true; talk(BYE, () => { bye = false; state.pad = true; save(); env().shake(.5); env().toast('Зелёный круг загорелся! Встань в него вместе с котёнком'); }); }
   return {
-    load, get dog() { return dog; }, get mode() { return mode; }, get phase() { return phase; }, get waves() { return waves; }, get bubble() { return bubble; }, HEALTH,
+    load, goodbye, get dog() { return dog; }, get mode() { return mode; }, get phase() { return phase; }, get waves() { return waves; }, get bubble() { return bubble; }, HEALTH,
     get mob() { return dog && mode !== 'мир' && mode !== 'сдался' ? [dog] : []; },
     near(x, z) {
       if (!state.gate && hypot(x, z + 16.8) < 1.9) return { text: 'Железные ворота: постучать', act() { if (!dog) return env().toast('За воротами кто-то просыпается… Подожди чуть-чуть'); state.gate = true; save(); env().shake(.8); env().toast('«КТО ТАМ СТУЧИТ?!» Ворота открываются…'); } };
@@ -69,6 +79,7 @@ window.makeBoss = (T, scene, ctx) => {
     update(dt, prey, camera) {
       doors.arena.open = !!state.gate && (mode === 'ждёт' || mode === 'мир' || mode === 'сдался'); doors.secret.open = !!state.boss; if (!dog) return; hero = prey; t += dt;
       const z = prey.z - A.z, inside = within(prey.x, prey.z, 0); dog.rank = 0;
+      if (bye) { post = { x: dog.at.x, z: dog.at.z, yaw: atan2(prey.x - dog.at.x, prey.z - dog.at.z) }; env().face(dog.at.x, dog.at.z, 1 - Math.exp(-4 * dt)); } else if (mode === 'мир' && post.x === dog.at.x) seat(REST);
       if (mode === 'ждёт' && inside && z < -21 && !prey.ko && !prey.hidden) { mode = 'говорит'; t = 0; line = 0; }
       if (mode === 'говорит') { if (line === 0) { line = 1; say('Коты?! В МОЕЙ лаборатории?!', 2.2); } else if (line === 1 && t > 2.3) { line = 2; say('Сейчас узнаете, кто тут главный!', 2); } else if (t > 4.3) fight(); }
       if (mode === 'бой') {

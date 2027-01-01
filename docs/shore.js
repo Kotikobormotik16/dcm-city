@@ -58,21 +58,27 @@
   };
 
   /* ---------- старое бревно: в маленьком озере волн нет, поэтому уставшего кота везёт оно ---------- */
-  window.makeLog = (T, scene, day) => {
+  window.makeLog = (T, scene, day, H) => {
     const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128; const q = cv.getContext('2d'); q.fillStyle = '#6b5138'; q.fillRect(0, 0, 256, 128); for (let i = 0; i < 150; i++) { q.fillStyle = ['#4a3726', '#7d6246', '#5a4330', '#8a7050'][i % 4]; q.globalAlpha = .55; q.fillRect(Math.random() * 256, Math.random() * 128, 20 + Math.random() * 60, 1 + Math.random() * 3); } q.globalAlpha = .7; q.fillStyle = '#5f7a3a'; for (let i = 0; i < 26; i++) { q.beginPath(); q.ellipse(Math.random() * 256, 20 + Math.random() * 30, 5 + Math.random() * 12, 3 + Math.random() * 5, 0, 0, 7); q.fill(); } // кора и мох
     const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; map.wrapS = map.wrapT = T.RepeatWrapping; const shade = g => { const N = g.attributes.normal, C = new Float32Array(N.count * 3); for (let i = 0; i < N.count; i++) C.fill(.42 + .58 * Math.max(0, N.getY(i) * .8 + .2), i * 3, i * 3 + 3); g.setAttribute('color', new T.BufferAttribute(C, 3)); return g; };
     const log = new T.Group(), bark = new T.MeshBasicMaterial({ map, vertexColors: true }), end = new T.MeshBasicMaterial({ color: '#b08a5c' }), dark = new T.MeshBasicMaterial({ color: '#7d5c3a' }), body = new T.CylinderGeometry(.21, .25, 1.9, 14, 1, true); body.rotateX(Math.PI / 2); log.add(new T.Mesh(shade(body), bark)); // лежит вдоль пути
     for (const s of [-1, 1]) for (const [r, m, o] of [[s > 0 ? .21 : .25, end, 0], [.13, dark, .004], [.09, end, .008]]) { const c = new T.Mesh(new T.CircleGeometry(r, 16), m); c.position.z = s * (.95 + o); if (s < 0) c.rotation.y = Math.PI; log.add(c); } // срез с кольцами
-    const twig = new T.CylinderGeometry(.03, .05, .34, 7); twig.rotateZ(-.9); twig.translate(.3, .08, .5); log.add(new T.Mesh(shade(twig), bark)); log.visible = false; log.userData.skip = true; scene.add(log); let up = 0, used = false, t = 0; const base = [bark, end, dark].map(m => m.color.clone());
+    const twig = new T.CylinderGeometry(.03, .05, .34, 7); twig.rotateZ(-.9); twig.translate(.3, .08, .5); log.add(new T.Mesh(shade(twig), bark)); log.visible = false; log.userData.skip = true; scene.add(log); let up = 0, used = false, t = 0, alone = 0, drift = 0; const base = [bark, end, dark].map(m => m.color.clone());
     return {
-      log, TOP: .16, // насколько верх бревна выше воды
-      put(x, z, yaw, k) { used = true; up = k; log.position.x = x; log.position.z = z; log.rotation.y = yaw; },
-      update(dt) { t += dt; if (!used) up = Math.max(0, up - dt * .45); used = false; log.visible = up > .01; if (!log.visible) return; log.position.y = -.05 - .6 * (1 - up) + .02 * Math.sin(t * 2.2); log.rotation.z = .06 * Math.sin(t * 1.7); const l = .25 + .75 * day(); [bark, end, dark].forEach((m, i) => m.color.copy(base[i]).multiplyScalar(l)); }, // довезло — медленно тонет
+      log, LONG: .95, // половина длины
+      put(x, z, yaw, k) { used = true; alone = drift = 0; up = k; log.position.x = x; log.position.z = z; log.rotation.y = yaw; },
+      update(dt) { t += dt;
+        if (!used && up > 0) { // кот отпустил: бревно само отплывает назад, на глубину, и тонет только там. На мелком месте оно ушло бы в дно
+          const P = log.position, s = Math.sin(log.rotation.y), c = Math.cos(log.rotation.y), deep = [-.95, 0, .95].every(k => H(P.x + s * k, P.z + c * k) < -1); alone += dt;
+          if (alone > .6 && up === 1 && !deep && alone < 14) { drift = Math.min(.7, drift + dt * .4); P.x -= s * drift * dt; P.z -= c * drift * dt; } else if (alone > .6) { up = Math.max(0, up - dt * .4); drift *= 1 - Math.min(1, dt); P.x -= s * drift * dt; P.z -= c * drift * dt; }
+        }
+        used = false; log.visible = up > .01; if (!log.visible) return; log.position.y = -.05 - .6 * (1 - up) + .02 * Math.sin(t * 2.2); log.rotation.z = .06 * Math.sin(t * 1.7); const l = .25 + .75 * day(); [bark, end, dark].forEach((m, i) => m.color.copy(base[i]).multiplyScalar(l)); },
     };
   };
 
   /* ---------- позы мокрого кота ---------- */
   const { sin, cos, max, min, PI } = Math, ss = (a, b, x) => { const t = min(1, max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const HOLD = { y: .4, z: .3, up: .02, hip: -.2, chest: -.12 }; // где лапы, когда кот держится за бревно
   window.SWIM_POSES = {
     // плывёт: лапы гребут по кругу, накрест, как у собачек. q — на каком месте круга лапы, v — насколько быстро плывёт (0 — стоит на месте)
     swim(q, v) {
@@ -85,10 +91,10 @@
       return { w: 1, y: .02 - .27 * land, hip: (-.14 + .16 * sin(t * 4.3)) * (1 - land), chest: -.12 * (1 - land), neck: [-.22 + .5 * land, .2 * sin(t * 3.1), 0], head: [-.12 + .2 * land, .15 * sin(t * 5), 0], tail: .5 * (1 - land), pup: .5, jaw: .35 * (1 - land), roll: .3 * sin(t * 3.7) * (1 - land), shut: land * .9,
         feet: { fL: { z: .24 + s(0), y: .17 * (1 - land), out: .42, curl: -.2 }, fR: { z: .2 + s(2), y: .2 * (1 - land), out: .42, curl: -.2 }, hL: { z: -.2 + s(4), y: .13 * (1 - land), out: .34, push: .5 }, hR: { z: -.23 + s(1), y: .1 * (1 - land), out: .34, push: .5 } } };
     },
-    // на бревне: прижался, обхватил его лапами и держит равновесие хвостом
-    log(t) {
-      const s = sin(t * 1.9); return { w: 1, y: -.13 + .01 * sin(t * 2.2), hip: .03, chest: -.02, neck: [-.06, .25 * sin(t * 1.1), 0], head: [0, .2 * sin(t * .8), -.08 * s], tail: .35, side: .7 * s, pup: .35, roll: .09 * s,
-        feet: { fL: { z: .17, y: 0, out: .06, curl: .25 }, fR: { z: .1, y: 0, out: .06, curl: .25 }, hL: { z: -.05, y: 0, out: .08, push: .3 }, hR: { z: -.1, y: 0, out: .08, push: .3 } } };
+    // держится за бревно: передние лапы закинул на него, грудь прижал, а задними гребёт. g — насколько уже ухватился (от 0 до 1)
+    log(t, g, v) {
+      const q = this.swim(t * 6, v), s = sin(t * 1.9), mix = (a, b) => a + (b - a) * g, hold = (k, z) => ({ z: mix(q.feet[k].z, z), y: mix(q.feet[k].y, HOLD.y), curl: mix(q.feet[k].curl, .5), push: 0, out: mix(q.feet[k].out, .07) });
+      return { w: 1, y: mix(q.y, HOLD.up), hip: mix(q.hip, HOLD.hip), chest: mix(q.chest, HOLD.chest), neck: [mix(q.neck[0], .02), .2 * sin(t * 1.1) * g, 0], head: [mix(q.head[0], .05), .25 * sin(t * .8) * g, 0], tail: .25, side: .5 * s, pup: .35, roll: .04 * s, feet: { fL: hold('fL', HOLD.z), fR: hold('fR', HOLD.z - .05), hL: q.feet.hL, hR: q.feet.hR } };
     },
     // встал и отряхивается: сначала голова, потом волна бежит по спине к хвосту. p — от 0 до 1
     shake(p, t) {

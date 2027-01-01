@@ -1,0 +1,33 @@
+// Звук в игре. Остальной код просит: SOUND.cry('felix', 'jump') или SOUND.say('klyk', 'Стойте!', { x, y, z }), а здесь решаем, насколько это громко.
+// Браузер разрешает звук только после первого нажатия, поэтому всё включает кнопка «Играть».
+{
+  const KEY = 'dcm-mute', FAR = 26, NEAR = 3; // дальше FAR метров не слышно, ближе NEAR — в полную громкость
+  const PICK = { felix: 0, purga: 1, kogot: 1, alex: 0, kitten: 1, klyk: 2 }; // какой голос из трёх выбран
+  const NAMES = { 'Уголёк': 'felix', 'Пурга': 'purga', 'Коготь': 'kogot', 'Алекс': 'alex', 'Звёздочка': 'kitten', 'Котёнок': 'kitten', 'Клык': 'klyk' };
+  const ear = { x: 0, y: 0, z: 0, yaw: 0 }, last = {}, pitch = {}, log = []; let ctx = null, main = null, voice = null, mute = false, held = false;
+  try { mute = localStorage.getItem(KEY) === '1'; } catch { /* память закрыта */ }
+  const nameOf = who => NAMES[who] || who, voiceFor = (who, id) => { const k = nameOf(who), v = window.VOICE.voiceOf(k, PICK[k]) || window.VOICE.voiceOf('folk'); if (id === undefined) return v; return { ...v, rate: v.rate * (pitch[k + id] ??= .88 + Math.random() * .26) }; }; // у каждого жителя и пса своя высота голоса
+  // откуда звук: чем дальше, тем тише, а если сбоку — громче в ту сторону
+  function place(at) {
+    if (!at) return { gain: 1, where: main }; const dx = at.x - ear.x, dz = at.z - ear.z, far = Math.hypot(dx, dz, (at.y || 0) - ear.y); if (far > FAR) return null;
+    const pan = ctx.createStereoPanner(); pan.pan.value = far < .5 ? 0 : .7 * (dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / far; pan.connect(main); setTimeout(() => pan.disconnect(), 9000); return { gain: ((FAR - far) / (FAR - Math.min(NEAR, far))) ** 2, where: pan };
+  }
+  // один зверь не мяукает чаще, чем раз в gap секунд
+  const soon = (key, gap) => { const now = performance.now() / 1000; if (now - (last[key] ?? -99) < gap) return true; last[key] = now; return false; };
+  const ok = () => ctx && voice && !mute && !held;
+  window.SOUND = {
+    log, ear, get mute() { return mute; }, get ready() { return !!voice; },
+    async start() { // зовёт кнопка «Играть»
+      if (ctx) return ctx.resume(); ctx = new AudioContext(); main = ctx.createGain(); main.gain.value = mute ? 0 : .8; main.connect(ctx.destination);
+      if (!window.MEOW) await window.loadLater('meow.js'); const v = window.makeVoice(ctx, main); await v.ready; voice = v;
+    },
+    toggle() { mute = !mute; if (main) main.gain.value = mute ? 0 : .8; try { localStorage.setItem(KEY, mute ? '1' : '0'); } catch { /* память закрыта */ } return mute; },
+    hold(on) { if (on === held) return; held = on; if (ctx) on ? ctx.suspend() : ctx.resume(); }, // пауза: звук замирает вместе с игрой
+    // одно «мяу»: kind — hello, jump, hit, hurt, power, tired, purr. id — номер жителя или пса, gap — не чаще, чем раз в столько секунд
+    cry(who, kind, { at, id, gap = .35, gain = 1 } = {}) { if (!ok() || soon(nameOf(who) + (id ?? '') + (kind === 'hurt' || kind === 'tired' ? '!' : ''), gap)) return; const p = place(at); if (!p) return; log.push([nameOf(who), kind]); voice.cry(voiceFor(who, id), kind, p.gain * gain, p.where); },
+    // реплика: late — начать не сразу, а через столько секунд
+    say(who, text, at, late = 0) { if (!ok() || !text) return; const p = place(at); if (!p) return; log.push([nameOf(who), 'say', text.slice(0, 24)]); voice.say(voiceFor(who), text, p.gain, p.where, late); },
+    // разговор в окошке: сначала мяукает герой (его ответ), потом собеседник
+    talk(who, text, me, answer) { if (!ok()) return; voice.stop(); if (answer) this.say(me, answer); this.say(who, text, null, answer ? 1.1 : .1); },
+  };
+}

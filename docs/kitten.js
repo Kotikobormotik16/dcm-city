@@ -1,10 +1,11 @@
 // Котёнок Звёздочка: ждёт в тайной комнате, идёт за героем в светящийся круг, а потом живёт дома. Играть за него нельзя.
 window.makeKitten = (T, scene, ctx) => {
-  const { A, group, state, save, talk, travel, leave, rooms, env } = ctx, { sin, cos, min, max, abs, hypot, atan2, random, exp, PI } = Math, wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), clamp = (x, a, b) => min(b, max(a, x)), near = (a, b, k, dt) => a + (b - a) * (1 - exp(-k * dt));
-  const SIZE = .6, PAD = [-2.5, -60.1], BED = [1.6, -65.3, .27], own = rooms.rooms.find(r => r.kind === 'own'); // BED — подушка в тайной комнате, PAD — светящийся круг
+  const { A, group, state, save, talk, travel, leave, rooms, env, farewell } = ctx, { sin, cos, min, max, abs, hypot, atan2, random, exp, PI } = Math, wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), clamp = (x, a, b) => min(b, max(a, x)), near = (a, b, k, dt) => a + (b - a) * (1 - exp(-k * dt));
+  const SIZE = .6, PAD = [-7, -50.5], BED = [1.6, -65.3, .27], own = rooms.rooms.find(r => r.kind === 'own'); // BED — подушка в тайной комнате, PAD — круг в логове Клыка: он переносит домой
   const at = { x: 0, y: 0, z: 0, yaw: 0, vx: 0, vz: 0 }, bubble = window.makeBubble(T, scene); let body = null, loading = false, mode = 'сидит', t = 0, wait = 4, goal = null, w = 1, life = 0, pet = 0, inRoom = false, stuck = 0, pose = null, fresh = false; // fresh — только что перенеслись: мебель дома ещё не загрузилась
   async function load(SUN) { if (loading) return; loading = true; const helper = window.makeHelper(T, SUN); body = await helper.build('cat', window.CATS.kitten, 1.3); helper.stop(); body.group.scale.setScalar(SIZE); body.group.visible = false; scene.add(body.group); settle(); }
   const settle = () => { if (state.kitten) return home(); Object.assign(at, { x: A.x + BED[0], y: A.y + BED[2], z: A.z + BED[1], yaw: 0, vx: 0, vz: 0 }); mode = 'ждёт'; };
+  bubble.who = 'kitten';
   const go = m => { mode = m; t = 0; stuck = 0; };
 
   /* ---------- светящийся круг: переносит домой ---------- */
@@ -25,7 +26,7 @@ window.makeKitten = (T, scene, ctx) => {
     start: { who: 'Котёнок', p: 'Мяу! Вы большие… А молоко есть?', a: [['Найдём! Как тебя зовут?', 'name'], ['Тебя тут не обижали?', 'ok']] },
     ok: { p: 'Не-а! Дядя Клык только рычит громко. А сам сказки читает. Про косточку.', a: [['А как тебя зовут?', 'name']] },
     name: { p: 'Он зовёт меня Опыт Номер Один. А я хочу быть Звёздочкой! Я в щёлку одну видел, настоящую.', a: [['Пойдём к нам домой, Звёздочка', 'go']] },
-    go: { p: 'Домой?.. А там тепло? А мячик будет? Тогда бежим! Вон тот круг светится, он переносит куда захочешь.', a: [['Бежим!', 'end']] },
+    go: { p: 'Домой?.. А там тепло? А мячик будет? Тогда бежим! Только я дороги не знаю: дальше логова меня не пускали.', a: [['Бежим!', 'end']] },
   };
   // к точке x, z со скоростью v. Возвращает, сколько ещё идти
   function run(x, z, v, dt) { const l = hypot(x - at.x, z - at.z), a = atan2(x - at.x, z - at.z); at.yaw += clamp(wrap(a - at.yaw), -9 * dt, 9 * dt); const k = v * clamp(1.3 - abs(wrap(a - at.yaw)), .1, 1) * min(1, l * 3); at.vx = near(at.vx, sin(at.yaw) * k, 9, dt); at.vz = near(at.vz, cos(at.yaw) * k, 9, dt); return l; }
@@ -35,18 +36,18 @@ window.makeKitten = (T, scene, ctx) => {
     load, at, pad, get mode() { return mode; }, get body() { return body; }, get own() { return own; }, free, bring, bubble,
     near(me) {
       if (!body || hypot(me.x - at.x, me.z - at.z) > 1.6 || abs(me.y - at.y) > .8) return null;
-      if (state.kitten) return pet > 0 ? null : { text: 'Звёздочка: погладить', act() { pet = 3.2; bubble.say(['Мр-р-р-р…', 'Ещё! За ушком!', 'Мр-р… Ты самый лучший!'][Math.floor(random() * 3)], 2.6); } };
+      if (state.kitten) return pet > 0 ? null : { text: 'Звёздочка: погладить', act() { pet = 3.2; window.SOUND.cry('kitten', 'purr', { at, gap: 2 }); bubble.say(['Мр-р-р-р…', 'Ещё! За ушком!', 'Мр-р… Ты самый лучший!'][Math.floor(random() * 3)], 2.6); } };
       if (mode === 'ждёт' && state.boss) return { text: 'Котёнок: поговорить', act: () => talk(STORY, () => go('бежит')) };
       return null;
     },
     // me — герой, deep — он сейчас в лаборатории?
     update(dt, me, deep, night, camera) {
       life += dt; t += dt; pet = max(0, pet - dt);
-      const ready = deep && (mode === 'бежит' || !!state.kitten); pad.visible = ready; if (ready) { const k = .75 + .25 * sin(life * 3); disc.material.opacity = .45 * k; beam.material.opacity = .16 * k; motes.forEach(q => { const f = (life * .35 * q.s * 2 + q.f) % 1; q.m.position.set(sin(q.a + f) * q.s, f * 2.3, cos(q.a + f) * q.s); q.m.material.opacity = 1 - f; }); if (hypot(me.x - A.x - PAD[0], me.z - A.z - PAD[1]) < .62 && (state.kitten || hypot(me.x - at.x, me.z - at.z) < 2.6) && me.ko <= 0) travel(bring); }
+      const ready = deep && (!!state.pad || !!state.kitten); pad.visible = deep; disc.visible = beam.visible = ready; rim.material.opacity = ready ? 1 : .13; for (const q of motes) q.m.visible = ready; if (ready) { const k = .75 + .25 * sin(life * 3); disc.material.opacity = .45 * k; beam.material.opacity = .16 * k; motes.forEach(q => { const f = (life * .35 * q.s * 2 + q.f) % 1; q.m.position.set(sin(q.a + f) * q.s, f * 2.3, cos(q.a + f) * q.s); q.m.material.opacity = 1 - f; }); if (hypot(me.x - A.x - PAD[0], me.z - A.z - PAD[1]) < .62 && (state.kitten || hypot(me.x - at.x, me.z - at.z) < 2.6 && mode === 'бежит') && me.ko <= 0) travel(bring); }
       if (!body) return; const g = body.group, far = hypot(me.x - at.x, me.z - at.z), here = deep ? !state.kitten && far < 30 : !!state.kitten && far < 26; if (!here) { g.visible = false; bubble.update(dt, 0, -99, 0, 99); if (!deep) inRoom = false; if (deep && mode === 'бежит' && A.room(me.x, me.z) !== 'secret') settle(); return; }
       if (fresh && !deep && own.ready) { fresh = false; if (!free(me.x, me.z, .3)) { const p = spot(me.x, me.z, 2); if (p) env().move(p[0], at.y, p[1], own.S.turn * PI / 2); } const k = spot(me.x, me.z, .8); if (k) { at.x = k[0]; at.z = k[1]; at.yaw = atan2(me.x - at.x, me.z - at.z); } }
       let sit = true, sleep = false; const to = atan2(me.x - at.x, me.z - at.z);
-      if (deep) { if (mode === 'бежит') { sit = false; if (t < .3) at.y = A.y; if (far > 1.15) run(me.x, me.z, far > 3 ? 4.2 : 2.6, dt); else { at.vx = near(at.vx, 0, 9, dt); at.vz = near(at.vz, 0, 9, dt); at.yaw += wrap(to - at.yaw) * min(1, 5 * dt); sit = hypot(at.vx, at.vz) < .2; } steps(dt); } }
+      if (deep) { if (mode === 'бежит') { sit = false; if (t < .3) at.y = A.y; const inside = at.z < A.z - 56.5, door = inside !== me.z < A.z - 56.9; /* между ними стена: сначала к двери */ if (far > 1.15) door ? run(A.x, A.z - (inside ? 55.9 : 58.6), 4.2, dt) : run(me.x, me.z, far > 3 ? 4.6 : 2.6, dt); else { at.vx = near(at.vx, 0, 9, dt); at.vz = near(at.vz, 0, 9, dt); at.yaw += wrap(to - at.yaw) * min(1, 5 * dt); sit = hypot(at.vx, at.vz) < .2; } steps(dt); if (!state.pad && !inside && me.ground && me.ko <= 0 && me.z > A.z - 55.4 && far < 6) { bubble.say('Дядя Клык, я ухожу!', 2.5); farewell(); } } }
       else {
         const [a, b] = rooms.local(own.S, me.x, me.z), came = abs(a) < own.w && abs(b) < own.d && abs(me.y - at.y) < 1; if (came && !inRoom && mode !== 'спит') { go('встречает'); bubble.say(['Мяу! Ты пришёл!', 'Ура, ты дома!', 'Мяу! А что ты принёс?'][Math.floor(random() * 3)], 2.6); } inRoom = came;
         at.vx = mode === 'идёт' || mode === 'встречает' ? at.vx : near(at.vx, 0, 10, dt); at.vz = mode === 'идёт' || mode === 'встречает' ? at.vz : near(at.vz, 0, 10, dt);

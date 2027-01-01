@@ -95,3 +95,5 @@ window.KNOWN = ['soup', 'stew']; // эти рецепты есть с самог
     'НЮХ-ПОЧТА': { name: 'Марка', role: 'почтальон', kind: 'dog', size: .9, look: { coat: 7, mark: 0, ear: 3, tail: 3, eye: 0, hat: 2, collar: 3, muz: .92, cheek: .95, body: .94, fluff: .6, eyeSize: 1.2, angry: 0 }, hello: ['Нюх-нюх… Эта посылка пахнет приключениями!', 'Курьер? Отлично! Работы полно.', 'Чем дальше бежать, тем больше искр.'], goods: ['letter'], mail: true },
   };
 }
+// вещи нельзя поменять из консоли: ни цену, ни пользу
+for (const q of Object.values(window.ITEMS)) Object.freeze(q); for (const q of [window.ITEMS, window.KNOWN, window.BOOST, window.WEARERS]) if (q) Object.freeze(q);

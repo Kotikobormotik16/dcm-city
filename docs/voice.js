@@ -74,8 +74,8 @@
     return {
       ready, play, mood(v, kind, gain = 1, where = out) { MOOD[kind](v, v.rate * any(.97, 1.04), { gain: gain * (v.soft || 1), where }); },
       cry(v, kind, gain = 1, where = out) { CRY[kind](v, v.rate * any(.96, 1.05), { gain: gain * (v.soft || 1), where }); },
-// вернёт, когда какое «мяу» прозвучит: [{ t, mood, part }]
-      say(v, text, gain = 1, where = out) { let t = 0; return beats(text).map(q => { const d = MOOD[q.mood](v, v.rate * any(.97, 1.04), { t, gain: gain * (v.soft || 1), where }) || .5, now = { ...q, t }; t += d + any(.7, 1); return now; }); },
+      // вернёт, когда какое «мяу» прозвучит: [{ t, mood, part }]
+      say(v, text, gain = 1, where = out, late = 0) { let t = late; return beats(text).map(q => { const d = MOOD[q.mood](v, v.rate * any(.97, 1.04), { t, gain: gain * (v.soft || 1), where }) || .5, now = { ...q, t }; t += d + any(.7, 1); return now; }); },
       stop() { for (const s of live) try { s.stop(); } catch { /* уже замолчал */ } live = []; },
     };
   };

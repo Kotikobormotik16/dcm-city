@@ -9,32 +9,32 @@ window.makeStory = () => {
   const KEY = 'dcm-squad', q = new URLSearchParams(location.search);
   // Отряд надо собирать везде: и на сайте, и на нашем компьютере. А ?all открывает всех героев сразу, это нужно только нам для проверок и на сайте не работает
   const on = !(location.protocol === 'file:' && q.has('all')), READY = ['felix', 'purga', 'alex', 'kogot']; // READY — чьи квесты уже готовы
-  let squad = []; try { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) squad = s.filter(k => READY.includes(k)); } catch {}
+  let squad = []; try { const s = JSON.parse(SAVE.getItem(KEY)); if (Array.isArray(s)) squad = s.filter(k => READY.includes(k)); } catch {}
   return {
     on, has: look => !on || look === 'felix' || squad.includes(look), needed: look => !on || READY.includes(look), // needed — нужно ли вообще лепить этого героя
-    join(look) { if (!squad.includes(look)) squad.push(look); try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch {} },
+    join(look) { if (!squad.includes(look)) squad.push(look); try { SAVE.setItem(KEY, JSON.stringify(squad)); } catch {} },
     // кнопка только для нас: сыграть с самого начала, как новый игрок
-    again() { try { localStorage.removeItem(KEY); localStorage.removeItem('dcm-kogot'); } catch {} location.search = ''; },
+    again() { try { SAVE.removeItem(KEY); SAVE.removeItem('dcm-kogot'); } catch {} location.search = ''; },
   };
 };
 
 /* ---------- облачко с репликой над головой ---------- */
 window.makeBubble = (T, scene) => {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 768; c.height = 256; const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
-  const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, toneMapped: false, depthWrite: false, fog: false })); s.center.set(.5, 0); s.visible = false; s.renderOrder = 20; /* рисуем в самом конце, иначе море и стёкла закрасят текст */ scene.add(s); let left = 0;
+  const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, toneMapped: false, depthWrite: false, fog: false })); s.center.set(.5, 0); s.visible = false; s.renderOrder = 20; /* рисуем в самом конце, иначе море и стёкла закрасят текст */ scene.add(s); let left = 0, fresh = '', voice = '';
   return {
-    get on() { return left > 0; },
+    who: '', get on() { return left > 0; }, // who — чьим голосом мяукать
     front(on) { s.material.depthTest = !on; }, // true — облачко поверх всего: его не закроют ни мачта, ни хвост героя
     say(text, time = 2.4, dog = false) {
-      left = time; g.clearRect(0, 0, 768, 256); g.font = '700 50px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      left = time; fresh = text; voice = dog && !this.who ? 'dog' : this.who || 'folk'; g.clearRect(0, 0, 768, 256); g.font = '700 50px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const lines = ['']; for (const w of text.split(' ')) { const q = (lines.at(-1) + ' ' + w).trim(); if (g.measureText(q).width > 640) lines.push(w); else lines[lines.length - 1] = q; }
       const w = Math.max(...lines.map(l => g.measureText(l).width)) + 70, h = lines.length * 62 + 34, x = (768 - w) / 2, y = 222 - h; g.fillStyle = dog ? '#3a1712' : '#f6f1e4'; g.strokeStyle = dog ? '#f0a070' : '#22303c'; g.lineWidth = 7; g.lineJoin = 'round';
       g.beginPath(); g.roundRect(x, y, w, h, 34); g.stroke(); g.beginPath(); g.moveTo(360, 220); g.lineTo(384, 250); g.lineTo(408, 220); g.stroke(); g.fill(); g.beginPath(); g.roundRect(x, y, w, h, 34); g.fill();
       g.fillStyle = dog ? '#ffe3cf' : '#16202a'; lines.forEach((l, i) => g.fillText(l, 384, y + 17 + 31 + i * 62 + 3)); map.needsUpdate = true;
     },
-    stop() { left = 0; s.visible = false; },
+    stop() { left = 0; fresh = ''; s.visible = false; },
     update(dt, x, y, z, far) { // far — сколько до камеры: вдалеке облачко крупнее, чтобы его можно было прочитать
-      left = Math.max(0, left - dt); s.visible = left > 0 && far < 30 && far > 1.2; if (s.visible) { const k = Math.min(2, Math.max(.3, far / 5.5)); s.position.set(x, y, z); s.scale.set(2.4 * k, .8 * k, 1); s.material.opacity = Math.min(1, left * 5); } },
+      if (fresh) { window.SOUND.say(voice, fresh, { x, y, z }); fresh = ''; } left = Math.max(0, left - dt); s.visible = left > 0 && far < 30 && far > 1.2; if (s.visible) { const k = Math.min(2, Math.max(.3, far / 5.5)); s.position.set(x, y, z); s.scale.set(2.4 * k, .8 * k, 1); s.material.opacity = Math.min(1, left * 5); } },
   };
 };
 
@@ -44,14 +44,14 @@ window.makeBubble = (T, scene) => {
 window.makeQuests = (T, scene, env) => {
   const { story, purse, heroes } = env, { hypot, abs } = Math, REWARD = 50, box = document.querySelector('#say');
   if (!story.on) return null; const list = [window.questPurga(T, scene, env), window.questAlex(T, scene, env), window.questKogot(T, scene, env)].filter(Boolean); if (!list.length) return null;
-  let now = null, step = null, over = false, t = 0, talk = null;
+  let answer = ''; /* что ответил игрок */ let now = null, step = null, over = false, t = 0, talk = null;
   const put = () => {
     const q = talk[step], h = heroes[now.hero]; box.innerHTML = step === 'end'
       ? `<section class="won"><h2>${h.name} теперь в отряде!</h2><dl><dt><kbd>Колёсико</kbd></dt><dd>сменить героя</dd><dt><kbd>Правая кнопка мыши</kbd></dt><dd>${now.skill}</dd></dl><p>${now.fact} <span>${window.coinArt.ember()}+${REWARD} ${purse.word(REWARD)}</span></p><button type="button" data-to="">Вперёд!</button></section>`
       : `<section><h2>${q.who || h.name}</h2><p>${q.p}</p><div>${q.a.map(([text, to]) => `<button type="button" data-to="${to}">${text}</button>`).join('')}</div></section>`;
-    box.querySelector('button').focus();
+    box.querySelector('button').focus(); if (step !== 'end') window.SOUND.talk(q.who || h.name, q.p, heroes[env.hero()].look, answer); answer = '';
   };
-  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.to === 'bye') return api.close(); /* разговор окончен, но квест ещё нет */ if (b.dataset.to) { step = b.dataset.to; t = 0; now.act?.(step); if (step === 'end') { over = true; story.join(heroes[now.hero].look); purse.add(REWARD); env.onJoin(); } put(); } else api.close(); });
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.to === 'bye') return api.close(); /* разговор окончен, но квест ещё нет */ if (b.dataset.to) { answer = b.textContent; step = b.dataset.to; t = 0; now.act?.(step); if (step === 'end') { over = true; story.join(heroes[now.hero].look); purse.add(REWARD); env.onJoin(); } put(); } else api.close(); });
   const api = {
     list, get now() { return now; }, get YOU() { return now.YOU; }, get open() { return step !== null; }, get step() { return step; }, get over() { return over; },
     // с кем можно поговорить прямо сейчас
@@ -130,7 +130,7 @@ window.questAlex = (T, scene, { world, town, story, heroes, SUN, loot }) => {
   (async () => { // псов лепит помощник, пока игрок бегает
     const helper = window.makeHelper(T, SUN); for (const [name, health, [x, z], look] of GANG) { const L = window.DOG.clean(look), b = await helper.build('dog', L, .4), dog = window.makePolice(T, SUN, scene, { town: rules, body: b, look: L, health }); posts.set(dog, { x, z, yaw: atan2(HIM.x - x, HIM.z - z) }); dog.off(); dogs.push({ dog, name }); } helper.stop(); for (const q of dogs) q.bar = window.makeHealthBar(T, q.name); built = true;
   })();
-  const shout = (k, text, time) => { who = k; bubble.say(text, time, k >= 0); };
+  const shout = (k, text, time) => { who = k; bubble.who = k >= 0 ? 'dog' : 'alex'; bubble.say(text, time, k >= 0); };
   const quest = {
     hero: 3, get who() { return 'Незнакомец'; }, HIM, YOU, y: Y, skill: 'невидимость', fact: 'Алекс бегает быстрее всех и выше всех прыгает.', ready: () => won && gone,
     get mob() { return dogs.map(q => q.dog).filter(d => d.alive); }, get busy() { return dogs.some(q => q.dog.on); }, dogs, get fight() { return fight; }, get won() { return won; },
@@ -176,7 +176,7 @@ window.questKogot = (T, scene, { world, story, heroes, bag }) => {
   /* числа, которые можно менять */
   const FISH = 3;      // сколько рыбок просит Коготь
   const A = window.SHIP, Y = A.deck, SEAT = .28, HIM = { x: A.x, z: A.z + 1.4, yaw: 0 }, YOU = { x: A.x, z: A.z + 3.5, yaw: PI }, KEY = 'dcm-kogot', body = heroes[2].cat, tag = window.nameTag({ name: 'Капитан' }); scene.add(tag);
-  let asked = false, life = 0; try { asked = localStorage.getItem(KEY) === 'рыба'; } catch {} // asked — уже попросил рыбу
+  let asked = false, life = 0; try { asked = SAVE.getItem(KEY) === 'рыба'; } catch {} // asked — уже попросил рыбу
   const has = () => bag.count('fish') >= FISH, give = ['Вот, держи три рыбки!', 'give'];
   return {
     hero: 2, get who() { return asked ? 'Коготь' : 'Капитан'; }, HIM, YOU, y: Y, skill: 'мышка-бомба', fact: 'Коготь бьёт сильнее всех.', ready: () => true, get asked() { return asked; },
@@ -191,8 +191,8 @@ window.questKogot = (T, scene, { world, story, heroes, bag }) => {
       give: { p: 'Хрум-хрум... М-м-м! Свежая! Ты держишь слово. Уважаю.', a: [['Так ты пойдёшь с нами?', 'yes']] },
       yes: { p: 'Слово пирата крепче якоря! Если кто нападёт, выпущу мышку-бомбу. Бабах! Команда, корабль на вас!', a: [['Добро пожаловать в отряд!', 'end']] },
     }),
-    act(step) { if (step === 'deal') { asked = true; try { localStorage.setItem(KEY, 'рыба'); } catch {} } if (step === 'give') bag.take('fish', FISH); },
-    end() { tag.visible = false; try { localStorage.removeItem(KEY); } catch {} },
+    act(step) { if (step === 'deal') { asked = true; try { SAVE.setItem(KEY, 'рыба'); } catch {} } if (step === 'give') bag.take('fish', FISH); },
+    end() { tag.visible = false; try { SAVE.removeItem(KEY); } catch {} },
     update(dt, me, talk, t) {
       life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), cabin = A.room(me.x, me.z, me.y) === 'captain', on = cabin || (far < 12 && abs(me.y - Y) < 1.5), g = body.group; /* за закрытой дверью его не рисуем */ g.visible = on; if (on) body.detail(talk ? 1 : clamp(4 / far, .2, 1)); tag.visible = on && !talk && far < 7 && far > 1.6 && cabin; tag.position.set(HIM.x, Y + SEAT + 1.65, HIM.z); if (!on) return;
       const to = wrap(atan2(me.x - HIM.x, me.z - HIM.z) - HIM.yaw), see = far < 7 && abs(to) < 1.8, nod = talk ? sin(min(1, t * 1.6) * PI) ** 2 : 0, pose = window.CAT_POSES.sit(); pose.w = 1;

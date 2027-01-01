@@ -19,7 +19,7 @@ window.makeBag = ({ me, hour, onUse, onWear, onPlace, trial = false }) => { // o
   const SLOTS = 24, KEY = 'dcm-bag', { ITEMS, RARE } = window, root = document.querySelector('#bag'), $ = q => root.querySelector(q), secOf = kind => ITEMS[kind].sec || 'food';
   const secs = {}; for (const [k] of SECTIONS) secs[k] = Array(SLOTS).fill(null); // что лежит в каждом разделе
   let sec = 'food', rare = {}, recipes = [...window.KNOWN], worn = {}, bin = null, pick = null, note = '', open = false; // pick — что выбрано: номер клетки или название монеты, worn — кто какие перчатки надел (например, worn.purga), bin — что лежит в корзине
-  const save = () => { if (!trial) try { localStorage.setItem(KEY, JSON.stringify({ secs, rare, recipes, worn })); } catch {} };
+  const save = () => { if (!trial) try { SAVE.setItem(KEY, JSON.stringify({ secs, rare, recipes, worn })); } catch {} };
   const icon = kind => `<svg viewBox="0 0 200 200" aria-hidden="true">${ITEMS[kind].draw}</svg>`;
   const grid = $('.grid'), shelf = $('.rare'), info = $('.info'), tabs = $('.tabs'), trash = $('.trash');
   grid.innerHTML = Array.from({ length: SLOTS }, (_, i) => `<button type="button" data-i="${i}"></button>`).join('');
@@ -28,7 +28,7 @@ window.makeBag = ({ me, hour, onUse, onWear, onPlace, trial = false }) => { // o
     const a = secs[secOf(kind)], max = ITEMS[kind].stack; for (const q of a) if (q?.kind === kind && n) { const k = Math.min(n, max - q.n); q.n += k; n -= k; } for (let i = 0; i < SLOTS && n; i++) if (!a[i]) { const k = Math.min(n, max); a[i] = { kind, n: k }; n -= k; } return n;
   }
   if (!trial) try { // вспоминаем, что лежало. В старом рюкзаке разделов не было (s.slots): раскладываем его вещи по местам
-    const s = JSON.parse(localStorage.getItem(KEY)); if (s) { rare = s.rare || {}; recipes = [...new Set([...recipes, ...(s.recipes || [])])]; for (const k in secs) s.secs?.[k]?.forEach((q, i) => { if (q && ITEMS[q.kind] && i < SLOTS) secs[k][i] = q; }); s.slots?.forEach(q => { if (q && ITEMS[q.kind]) put(q.kind, q.n); }); if (s.worn && typeof s.worn === 'object') worn = s.worn; }
+    const s = JSON.parse(SAVE.getItem(KEY)); if (s) { rare = s.rare || {}; recipes = [...new Set([...recipes, ...(s.recipes || [])])]; for (const k in secs) s.secs?.[k]?.forEach((q, i) => { if (q && ITEMS[q.kind] && i < SLOTS) secs[k][i] = q; }); s.slots?.forEach(q => { if (q && ITEMS[q.kind]) put(q.kind, q.n); }); if (s.worn && typeof s.worn === 'object') worn = s.worn; }
   } catch {}
   const count = kind => secs[secOf(kind)].reduce((s, q) => s + (q?.kind === kind ? q.n : 0), 0);
   for (const c in worn) if (!ITEMS[worn[c]] || !count(worn[c])) delete worn[c];

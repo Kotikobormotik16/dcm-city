@@ -275,7 +275,7 @@ window.makeIsland = (T, SUN, clock) => {
       }`,
   }));
   sea.renderOrder = 1; scene.add(sea);
-  const surf = window.makeSurf(T, scene, { H, NV, CELL, HALF, ground, uniforms: seaU, skip: (x, z) => hypot(x - POND.x, z - POND.z) < POND.r + 12 || window.SHIP.has(x, z, 1.2) }), wave = window.makeWave(T, scene, seaU, () => LG.all.value.g), log = window.makeLog(T, scene, () => LG.all.value.g);
+  const surf = window.makeSurf(T, scene, { H, NV, CELL, HALF, ground, uniforms: seaU, skip: (x, z) => hypot(x - POND.x, z - POND.z) < POND.r + 12 || window.SHIP.has(x, z, 1.2) }), wave = window.makeWave(T, scene, seaU, () => LG.all.value.g), log = window.makeLog(T, scene, () => LG.all.value.g, ground);
 
   /* ---------- деревья и камни ---------- */
   const PLACES = { pine: [], leaf: [], birch: [], rock: [] }, plants = window.makePlants(T, scene, { rnd, noise, SIZE });

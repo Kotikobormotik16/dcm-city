@@ -2,8 +2,8 @@
 // me — кот, move(x, y, z, yaw) — перенести кота, squad() — собран ли весь отряд, toast — короткая надпись
 window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
   const { sin, cos, min, max, abs, hypot, floor, PI } = Math, A = window.LAB, KEY = 'dcm-lab', near = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-  let state = { open: false, power: false }; try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
+  let state = { open: false, power: false }; try { state = { ...state, ...JSON.parse(SAVE.getItem(KEY)) }; } catch {}
+  const save = () => { try { SAVE.setItem(KEY, JSON.stringify(state)); } catch {} };
   const outside = scene.children.filter(o => !o.isLight); let seen = null; // всё, что есть на острове: под землёй это рисовать не нужно
   const group = new T.Group(); group.userData.solid = true; group.visible = false; scene.add(group);
   let built = null, inside = false, trip = null, time = 0, room = null, dim = 1, blink = 20, env = { move() {}, squad: () => true, toast() {} }; const doors = {}, fade = document.querySelector('#fade'), page = document.querySelector('#note');

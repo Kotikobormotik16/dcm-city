@@ -5,6 +5,7 @@ window.makeTrade = ({ bag, purse, happy, mail, squad = () => true }) => { // squ
   const icon = kind => `<svg viewBox="0 0 200 200" aria-hidden="true">${ITEMS[kind].draw}</svg>`, spark = window.coinArt.ember(), price = n => `<span class="cost">${spark}${n}</span>`;
   const enough = r => Object.entries(r.need).every(([k, n]) => bag.count(k) >= n);
   const goodsOf = w => w.byCat ? w.goods.filter(k => ITEMS[k].cat === tab) : w.goods; // у кузнеца на вкладке кота только его перчатки
+  const greet = () => window.SOUND.talk('folk', who.who.hello[says]);
   function show() {
     const w = who.who; $('h2').textContent = w.name; $('.role').textContent = w.role; $('.says').textContent = '«' + w.hello[says] + '»'; $('.have').innerHTML = spark + `<b>${purse.text}</b>`; $('.tabs').hidden = !w.cook && !w.byCat; $('.tabs').innerHTML = (w.byCat ? Object.entries(window.WEARERS).filter(([k]) => squad(k)).map(([k, c]) => [k, c.name]) : [['buy', 'Купить'], ['cook', 'Приготовить']]).map(([k, t]) => `<button type="button" data-tab="${k}">${t}</button>`).join(''); $('.bar').hidden = !w.goods.length; $('.info').classList.toggle('soon', !w.goods.length);
     for (const b of $('.tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
@@ -35,5 +36,5 @@ window.makeTrade = ({ bag, purse, happy, mail, squad = () => true }) => { // squ
     const b = e.target.closest('button'); if (!b) return; const act = b.dataset.do; if (b.dataset.tab) { tab = b.dataset.tab; pick = who.who.byCat ? goodsOf(who.who)[0] : null; note = ''; } else if (b.dataset.k) { pick = b.dataset.k; note = ''; } else if (act === 'carry') { const no = mail().take(+pick || 0); pick = 0; if (no) tell(no, true); else { tell('Посылка у тебя на спине. Беги к столбу света!'); happy(who); } } else if (act === 'back') { mail().refuse(); pick = 0; tell('Хорошо, отнесёт кто-нибудь другой'); } else if (act === 'cook') cook(); else if (act === 'wear') tell(bag.wear(pick)); else if (act) buy(+act); else return;
     show(); (root.querySelector(act ? `[data-do="${act}"]` : b.dataset.k ? `[data-k="${pick}"]` : `[data-tab="${tab}"]`) || root.querySelector('.now'))?.focus();
   });
-  return { get open() { return !!who; }, get who() { return who; }, show(q, hero) { who = q; root.hidden = !q; if (!q) return; tab = q.who.byCat ? hero : 'buy'; pick = q.who.mail ? 0 : goodsOf(q.who)[0] || null; note = ''; says = Math.floor(Math.random() * q.who.hello.length); show(); } };
+  return { get open() { return !!who; }, get who() { return who; }, show(q, hero) { who = q; root.hidden = !q; if (!q) return; tab = q.who.byCat ? hero : 'buy'; pick = q.who.mail ? 0 : goodsOf(q.who)[0] || null; note = ''; says = Math.floor(Math.random() * q.who.hello.length); show(); greet(); } };
 };
