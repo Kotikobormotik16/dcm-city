@@ -353,7 +353,7 @@ window.startGame = (T) => {
   const lookAround = () => {
     const free = playing && me.ko <= 0; beside = free && sellers ? sellers.near(me) : null; door = free && !home?.carry && mail ? mail.near(me, beside) : null; thing = free && !beside && home ? home.near(me) : null; let text = '';
     if (home?.carry && playing) text = home.carry.no ? `<b class="no">${home.carry.no}</b><kbd>Правая кнопка</kbd>в рюкзак` : '<kbd>Левая кнопка</kbd>поставить<kbd>Колёсико</kbd>повернуть<kbd>Правая кнопка</kbd>в рюкзак';
-    else if (door) text = `<kbd>F</kbd>${door.who}: отдать посылку`; else if (beside) text = `<kbd>F</kbd>${beside.who.name}: поговорить`; else if (free && quest?.near(me)) text = `<kbd>F</kbd>${quest.near(me).who}: поговорить`; else if (thing) text = `<kbd>F</kbd>${window.ITEMS[thing.kind].name}: взять`;
+    else if (free && world.lab?.near(me)) text = `<kbd>F</kbd>${world.lab.near(me).text}`; else if (door) text = `<kbd>F</kbd>${door.who}: отдать посылку`; else if (beside) text = `<kbd>F</kbd>${beside.who.name}: поговорить`; else if (free && quest?.near(me)) text = `<kbd>F</kbd>${quest.near(me).who}: поговорить`; else if (thing) text = `<kbd>F</kbd>${window.ITEMS[thing.kind].name}: взять`;
     if (text !== hint) { hint = text; if (text) $('#hint').innerHTML = text; } $('#hint').hidden = !text;
   };
   /* ---------- свой дом: ставим, двигаем и убираем вещи ---------- */
@@ -362,10 +362,12 @@ window.startGame = (T) => {
   function awayThing() { const { kind, from } = home.carry; if (from && bag.space(kind) < 1) { toast('В рюкзаке нет места'); home.cancel(); return; } home.away(); if (from) { bag.add(kind); toast(`${window.ITEMS[kind].name}: в рюкзаке`); } }
   addEventListener('keydown', e => {
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (world.lab?.game) return world.lab.key(e);
     if (trade.open) { if (e.code === 'KeyF' || e.code === 'Escape') { e.preventDefault(); openTrade(null); } return; }
     if (quest?.open) { if (e.code === 'KeyF') { e.preventDefault(); (document.activeElement.closest('#say button') || $('#say button')).click(); } else if (e.code === 'Escape') { e.preventDefault(); quest.close(); } return; }
+    if (e.code === 'KeyF' && playing && me.ko <= 0 && world.lab?.near(me)) return world.lab.near(me).act();
     if (e.code === 'KeyF' && playing && me.ko <= 0 && quest?.near(me)) return startTalk();
-    if (e.code === 'KeyM' && playing && atlas) return atlas.show(!atlas.open);
+    if (e.code === 'KeyM' && playing && atlas) return world.lab?.inside ? toast('Под землёй карта не поможет') : atlas.show(!atlas.open);
     if (e.code === 'KeyF' && playing && door) { const q = mail.give(); if (beside) sellers.nod(beside); dust(q.x, q.y + .2, q.z, 8, .8); return; }
     if (e.code === 'KeyF' && playing && beside) return openTrade(beside);
     if (e.code === 'KeyF' && playing && thing) { attack = null; again = false; idle.stop(); return home.start(thing.kind, thing); }
@@ -410,7 +412,7 @@ window.startGame = (T) => {
     if (me.ground && !go) { me.vx += sin(attack.yaw) * 2.4; me.vz += cos(attack.yaw) * 2.4; } // маленький выпад вперёд
   }
   // Клик: бьём сразу или, если лапа ещё занята, запоминаем один удар на потом
-  function click() { if (me.ko > 0) return; if (attack || rest > 0 || dash.left > 0) again = true; else startAttack(); }
+  function click() { if (me.ko > 0 || ride) return; if (attack || rest > 0 || dash.left > 0) again = true; else startAttack(); }
   function moveAttack(dt) {
     strikes.hide();
     if (dash.left > 0) return;
@@ -433,7 +435,7 @@ window.startGame = (T) => {
     amount = Math.ceil(amount); me.hp = max(0, me.hp - amount); me.calm = 0;
     if (!from) { pain = 1; shake = max(shake, 1.1); cat.hurt(Math.random() < .5 ? 1 : -1); }
     targetBar.number(amount, painAt.set(me.x, me.y + 1, me.z), camera, false, from || 'mine');
-    if (me.hp === 0) { me.ko = KO_TIME; attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
+    if (me.hp === 0) { if (ride) { ride = null; world.wave.put(0, -9, 0, 0, 0); } me.ko = KO_TIME; attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
     idle.stop(); // больно — не до отдыха
   }
   // Кто-то ударил героя. Во время рывка и полсекунды после удара урон не проходит.
@@ -446,6 +448,7 @@ window.startGame = (T) => {
   // где герой приходит в себя: перед дверью ближайшей «Лапы помощи», мордочкой к ней. На площадке больницы нет, там — в середине
   const CURE = 10; // сколько искр берёт доктор за лечение
   function wakeUp() {
+    if (world.lab?.inside) { const A = window.LAB; me.hp = HEALTH; setTimeout(() => toast('Отряд оттащил тебя к лестнице. Попробуй ещё раз!'), 500); return [A.x, A.y, A.z + 27.6, 0]; } // упал в лаборатории: там и очнулся
     const list = world.rooms ? world.rooms.rooms.filter(R => R.shop === 'ЛАПА ПОМОЩИ') : []; if (!list.length) return [...START, 0];
     const far = R => hypot(R.S.x - me.x, R.S.z - me.z), S = list.reduce((a, b) => far(a) < far(b) ? a : b).S, [x, z] = S.world(2.3, 6), cost = min(CURE, purse.have);
     if (cost > 0) purse.add(-cost); setTimeout(() => toast(cost > 0 ? `Доктор Бинтик тебя вылечил! Лечение стоило ${cost} ${purse.word(cost)}` : 'Доктор Бинтик вылечил тебя бесплатно'), 500);
@@ -520,7 +523,7 @@ window.startGame = (T) => {
   }
   function boom(x, y, z) {
     const f = floorAt(x, z, y + .2); mouse.boom(x, y, z, f > -9 ? f : y - 50, MOUSE_RADIUS); shake = max(shake, 2.2 * clamp(1.3 - hypot(x - me.x, z - me.z) / 9, .2, 1));
-    for (const foe of [...mob, target]) {
+    world.lab?.boom(x, y, z); for (const foe of [...mob, target]) {
       const at = foe.chest, l = hypot(at.x - x, at.z - z), far = max(0, l - .3); if (far > MOUSE_RADIUS || abs(at.y - y) > 2) continue;
       const damage = Math.round(MOUSE_DAMAGE * mix(1, .5, far / MOUSE_RADIUS)), d = l > .05 ? [(at.x - x) / l, (at.z - z) / l] : [sin(me.yaw), cos(me.yaw)];
       if (foe.hit(damage, d, true)) targetBar.number(damage, at, camera, true);
@@ -546,14 +549,14 @@ window.startGame = (T) => {
   const idle = window.makeIdle(T, scene, { mouse, floor: (x, z, y) => YARD ? y : floorAt(x, z, y + .4), free: (x, z) => abs(floorAt(x, z, me.y + (YARD ? .1 : .4)) - me.y) < (YARD ? .06 : .3) && !close(x, z).some(b => b.y0 < me.y + .3 && b.y1 > me.y + .1 && inside(b, x, z, .16)),
     // Алексу нельзя прыгать к краю, к костру, в холод и к псу. Но если он уже в такой зоне, то внутри неё можно
     safe: (x, z) => idle.free(x, z) && hypot(x - fire.x, z - fire.z) > 1.4 && cold.has(x, me.y, z) === cold.has(me.x, me.y, me.z) && inZone(x, z) === inZone(me.x, me.z) }); let idleYaw = 0;
-  const busy = () => keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || attack || bomb.toss || dash.left > 0 || me.ko > 0 || me.burn > 0 || !me.ground || hypot(me.vx, me.vz) > 1.5;
+  const busy = () => keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD || attack || ride || shaking > 0 || me.swim || bomb.toss || dash.left > 0 || me.ko > 0 || me.burn > 0 || !me.ground || hypot(me.vx, me.vz) > 1.5;
   function startIdle() { if (idle.on) idle.stop(); else if (!busy()) { idle.start(HEROES[hero].idle); idleYaw = camYaw + .25; } } // поворачивается к нам мордочкой
   function moveIdle(dt) {
     if (idle.on && busy()) idle.stop();
     if (idle.on && idle.time < (HEROES[hero].idle === 'sun' ? .3 : 1.2)) me.yaw += wrap(idleYaw - me.yaw) * (1 - exp(-6 * dt));
     const pose = idle.update(dt, cat, me, HEROES[hero].size); return bomb.toss ? window.tossPose(bomb.toss.p) : pose;
   }
-  const SKILLS = { dash: startDash, shield: startShield, mouse: startMouse, hide: startHide }, startSkill = () => SKILLS[HEROES[hero].skill]();
+  const SKILLS = { dash: startDash, shield: startShield, mouse: startMouse, hide: startHide }, startSkill = () => ride || SKILLS[HEROES[hero].skill]();
   function skillBar() { // третья полоска: у каждого героя своя способность
     const skill = HEROES[hero].skill, ice = skill === 'shield'; $('#dash b').textContent = { dash: 'Рывок', shield: 'Щит', mouse: 'Мышка', hide: 'Тень' }[skill]; $('#dash').classList.toggle('ice', ice); $('#dash').classList.toggle('gold', skill === 'mouse'); $('#dash').classList.toggle('shadow', skill === 'hide');
     if (skill === 'mouse') showBar('#dash', MOUSE_WAIT - bomb.wait, MOUSE_WAIT, bomb.wait > 0 ? Math.ceil(bomb.wait) + ' с' : 'готова');
@@ -629,7 +632,6 @@ window.startGame = (T) => {
     hero = i; cat = HEROES[i].cat; bar();
     for (const h of HEROES) if (h.cat) h.cat.group.visible = h.cat === cat;
     $('#ko').textContent = HEROES[i].name + ' без сил…';
-    dust(me.x, me.y + .3, me.z, 12, 1, HEROES[i].dust); // облачко в момент превращения
   }
   addEventListener('wheel', e => {
     e.preventDefault();
@@ -668,7 +670,8 @@ window.startGame = (T) => {
   function pushOut(dt) {
     let hit = false;
     for (const [o, r] of BODY) for (const b of close(me.x, me.z)) {
-      if (b.thru || b.y1 <= me.y + STEP || b.y0 >= me.y + TALL) continue; // сквозь полку (thru) можно пролететь снизу
+      if (b.thru || b.y1 <= me.y + STEP || b.y0 >= me.y + TALL || (b.hop && !me.ground && me.vy > 0)) continue; // hop — низ кольца: пока кот взлетает, он не мешает
+      // сквозь полку (thru) можно пролететь снизу
       const x = me.x + sin(me.yaw) * o, z = me.z + cos(me.yaw) * o;
       if (b.ramp) { const t = topAt(b, x, z); if (t <= me.y + .36 || t - .2 >= me.y + TALL) continue; } // по горке идём, а не упираемся в неё
       let dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1), d = hypot(dx, dz), push;
@@ -695,6 +698,34 @@ window.startGame = (T) => {
   // насколько крутой склон держит лапы прямо сейчас: чем выше кот залез без тропы, тем хуже
   const grips = (x, z) => mix(world.hold(x, z), .12, clamp((land(x, z) - base) / OFF_TRAIL * 2 - 1, 0, 1)), slippery = (x, z) => land(x, z) - base > OFF_TRAIL * .4 && hypot(...world.slope(x, z)) > grips(x, z); // невысоко прыгать можно, иначе из ямы не выбраться
   const touch = () => { if (moved || world.onPath(me.x, me.z)) base = me.y; else base = min(base, me.y); moved = false; }; // лапы коснулись земли
+  /* волна-спасатель: подхватывает уставшего кота и несёт к ближайшему берегу */
+  let ride = null, shaking = 0, stroke = 0, ringWait = 0, wetK = 0, wetPose = null; const SHAKE_TIME = 1.7;
+  const landing = () => { // ищем ближайший берег, до которого нет преград
+    let best = null; for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI, dx = sin(a), dz = cos(a); let r = 1; while (r < (best ? best.r : 170) && land(me.x + dx * r, me.z + dz * r) < .3) r += .6; if (r >= (best ? best.r : 170)) continue; if (rayHit([me.x, .6, me.z], [dx, 0, dz], r + 1.4, .35) >= r + 1.4) best = { r: r + .9, a }; }
+    return best;
+  };
+  function catchWave() {
+    const to = landing(); dash.left = 0; attack = null; again = false; bomb.toss = null; idle.stop(); Object.assign(me, { vx: 0, vy: 0, vz: 0, burn: 0, swim: false, ground: true, sprint: false }); wetToast = 6;
+    if (!to) { [me.x, me.z] = dryAt; me.y = floorAt(me.x, me.z, dryAt[2] + .3); camY = me.y; shaking = SHAKE_TIME; return; } // берег не нашли: просто просыпается на последнем сухом месте
+    ride = { x: me.x, z: me.z, a: to.a, r: to.r, t: 0, time: clamp(to.r / 9, 1.3, 6) + .7, yaw: me.yaw, wet: 0 }; toast('Силы кончились! Но волна несёт кота к берегу');
+  }
+  function moveRide(dt) {
+    const R = ride; R.t += dt; const q = clamp((R.t - .7) / (R.time - .7), 0, 1), k = q * q * (3 - 2 * q) * .5 + q * .5, high = clamp(R.t / .7, 0, 1) * clamp((1 - q) / .16, 0, 1), s = sin(R.a), c = cos(R.a), x = R.x + s * R.r * k, z = R.z + c * R.r * k; // .7 секунды волна растёт под котом, потом бежит
+    me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.yaw += wrap(R.a - me.yaw) * (1 - exp(-4 * dt)); me.turn = 0; const h = land(x, z); me.y = max(h, -FLOAT + high * (.95 + .08 * sin(R.t * 7))); me.ground = true; me.wet = WET_TIME;
+    world.wave.put(x - s * .25, max(-.05, h - .05), z - c * .25, R.a, high); if ((R.wet -= dt) < 0) { R.wet = .05; const o = (Math.random() - .5) * 3.4; world.drops.burst(x + s * .5 + c * o, max(0, h) + .8 * high, z + c * .5 - s * o, 3, 1.6, max(0, h), .3); }
+    if (q < 1) return; world.wave.put(0, -9, 0, 0, 0); ride = null; shaking = SHAKE_TIME; Object.assign(me, { vx: 0, vz: 0, y: floorAt(me.x, me.z, me.y + .3) }); touch(); world.drops.burst(me.x, me.y + .2, me.z, 30, 2.2, me.y, .6);
+  }
+  // какую позу показывает мокрый кот: плывёт, едет на волне или отряхивается
+  function moveWet(dt) {
+    if (!world.wave) return null; const speed = hypot(me.vx, me.vz);
+    if (ride) { wetK = 1; return wetPose = window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
+    if (shaking > 0) { if (me.ko > 0 || shaking < SHAKE_TIME * .7 && (attack || !me.ground || speed > 1.2)) shaking = 0; else { shaking -= dt; const p = 1 - shaking / SHAKE_TIME; if (p > .34 && p < .88) for (const o of [-.3, .1, .4]) world.drops.burst(me.x + sin(me.yaw) * o, me.y + .45, me.z + cos(me.yaw) * o, 1, 2.6, me.y, .2); wetK = 1; if (shaking > 0) return wetPose = window.SWIM_POSES.shake(p, time); } }
+    if (me.swim) {
+      stroke += dt * (4 + 2.6 * speed); wetK = near(wetK, attack ? 0 : 1, 7, dt); idle.stop(); wetPose = window.SWIM_POSES.swim(stroke, clamp(speed / 1.6, 0, 1));
+      if ((ringWait -= dt) < 0) { ringWait = speed > .5 ? .26 : .8; world.wave.ring(me.x + sin(me.yaw) * .2, me.z + cos(me.yaw) * .2, speed > .5 ? .8 : 1); } if (me.stamina < 25 && Math.random() < dt * 5) world.drops.burst(me.x + sin(me.yaw) * .4, 0, me.z + cos(me.yaw) * .4, 5, 1.5, 0, .25); // силы кончаются: барахтается и брызгает
+    } else wetK = near(wetK, 0, 9, dt);
+    return wetK > .02 && wetPose ? { ...wetPose, w: (wetPose.w ? 1 : 0) * wetK } : null;
+  }
   function walkLand(dt, ox, oz) {
     dryWait -= dt; wetToast -= dt; const h = land(me.x, me.z);
     if (me.ground && dryWait < 0 && floorAt(me.x, me.z, me.y + .1) > .35) { dryWait = .5; dryAt = [me.x, me.z, me.y]; } // запоминаем последнее сухое место
@@ -711,8 +742,7 @@ window.startGame = (T) => {
       me.sprint = false; me.stamina = max(0, me.stamina - (hypot(me.vx, me.vz) > .5 ? SWIM_COST : SWIM_COST * .6) * dt);
       if (!was && wetToast < 0) { wetToast = 12; toast('Коты не любят плавать! Но раз надо…'); }
       if (me.stamina <= 0 || max(abs(me.x), abs(me.z)) > world.SIZE / 2 - 8) {
-        dust(me.x, 0, me.z, 18, 2, '#e4f5fb'); dash.left = 0; Object.assign(me, { x: dryAt[0], z: dryAt[1], vx: 0, vy: 0, vz: 0, burn: 0, swim: false });
-        me.y = floorAt(me.x, me.z, dryAt[2] + .3); me.ground = true; camY = me.y; dust(me.x, me.y + .3, me.z, 12, 1.2, '#cfeaf5'); wetToast = 4; toast('Силы кончились, и волна вынесла кота на берег');
+        catchWave();
       }
     }
   }
@@ -733,6 +763,7 @@ window.startGame = (T) => {
     for (const B of [world.balls, home?.balls]) B?.update(dt, { x: me.x, y: me.y, z: me.z, vx: me.vx, vz: me.vz, dir: [sin(me.yaw), cos(me.yaw)], hit: !!attack && attack.p > .25 && attack.p < .75, circles: BODY.map(([o, r]) => [me.x + sin(me.yaw) * o, me.z + cos(me.yaw) * o, r]) });
   }
   function physics(dt) {
+    if (ride) return moveRide(dt);
     world.layer?.(me.y); // в пещере под лапами пол, а не крыша горы
     // куда хочет игрок: вперёд — это туда, куда смотрит камера
     const on = me.ko > 0 ? 0 : 1; // без сил кнопки не работают
@@ -866,11 +897,12 @@ window.startGame = (T) => {
   let victim = null; const victimBar = town && window.makeHealthBar(T, 'Житель');
   // продавцов тоже нельзя обижать: силы они не теряют, но полицию вызовут
   const keepers = town ? sellers.list.map(q => ({ person: true, still: true, at: { x: 0, y: 0, z: 0, yaw: 0 }, chest: new T.Vector3(), get alive() { return !!q.room && !!q.body; }, circles() { return [[this.at.x, this.at.z, .34]]; }, hit() { q.body.hurt(1); wanted.crime(1); toast(`${q.who.name}: «Эй! Я зову полицию!»`); return false; }, scorch: () => false, sync() { if (q.body) { const p = q.body.group.position; Object.assign(this.at, { x: p.x, y: p.y, z: p.z }); this.chest.set(p.x, p.y + .7, p.z); } } })) : [];
-  function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...wanted.list, ...(quest?.mob || []), ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
+  function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...(world.lab?.mob || []), ...wanted.list, ...(quest?.mob || []), ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
   const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail, squad: story.has });
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
   /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */
   const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, bag, purse, onJoin: bar, SUN, loot: q => loot(LOOT_THUG, q) });
+  if (world.lab) world.lab.env = { toast, me, see, dust, fly: hits.fly, loot, shake: k => { shake = max(shake, k); }, freeze: on => { if (on) { playing = false; atlas?.show(false); release(); idle.stop(); attack = null; $('#hint').hidden = true; if (document.pointerLockElement) document.exitPointerLock(); } else resume(); }, squad: () => HEROES.every(h => story.has(h.look)), move: (x, y, z, yaw) => { atlas?.show(false); idle.stop(); attack = null; dash.left = 0; Object.assign(me, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true, slip: false }); camYaw = yaw + PI; camPitch = .2; camY = y; world.layer?.(y); touch(); } };
   const crew = world.ship ? window.makeCrew(T, SUN, scene, { story }) : null; // команда пиратского корабля
   function startTalk() {
     quest.start(me); playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
@@ -885,8 +917,8 @@ window.startGame = (T) => {
     const n = Math.ceil(dt / (1 / 90)); for (let i = 0; i < n; i++) physics(dt / n); moveWater(dt);
     moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
     cat.group.visible = !inCat; const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
-    dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); gather();
-    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveIdle(dt);
+    dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); world.lab?.battle(dt, prey, camera); gather();
+    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveWet(dt) || moveIdle(dt);
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
     const size = HEROES[hero].size;
     // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
@@ -897,7 +929,7 @@ window.startGame = (T) => {
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
     cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size, vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
-      floor: (x, z) => (max(me.swim ? -FLOAT - .12 : -1e9, floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4))) - me.y) / size - z * lean }, dt);
+      floor: (x, z) => me.swim || ride ? 0 : (floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
       p.age += dt * 1.9; const o = p.s.position; o.x += p.v[0] * dt; o.y += p.v[1] * dt; o.z += p.v[2] * dt;
@@ -917,7 +949,7 @@ window.startGame = (T) => {
   function loop(now) {
     const real = (now - last) / 1000, dt = min(.05, real); last = now;
     if (!document.hidden && real < .5) { slow = real > 1 / 40 ? slow + real : max(0, slow - real * 2); quick = real < 1 / 55 ? quick + real : max(0, quick - real * 4); if (slow > 1.5 && level < STEPS.length - 1) { setLevel(level + 1); slow = quick = 0; } else if (quick > 20 && level && ups) { ups--; setLevel(level - 1); quick = 0; } }
-    if (dt > 0 && !window.dcm.stop && !bag.open) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
+    if (dt > 0 && !window.dcm.stop && !bag.open && !world.lab?.game) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
     requestAnimationFrame(loop);
   }
   window.dcm = { hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
