@@ -43,8 +43,8 @@
     // Коготь: выпускает механическую мышку и следит, как она бегает
     mouse: {
       loop: 1e9, out: .75,
-      pose(t, q, eye) { // eye — где сейчас мышка: [поворот к ней, расстояние]
-        const put = bump(t, .1, .45, .8, 1.15), P = sit(), s = ss(.95, 1.6, t), near = eye ? ss(1.25, .8, eye[1]) * ss(.9, .4, abs(eye[0])) : 0, yaw = eye ? clamp(eye[0], -1.15, 1.15) : 0;
+      pose(t, q, eye) { // eye — где сейчас мышка: [поворот к ней, расстояние, куда повёрнута голова]
+        const put = bump(t, .1, .45, .8, 1.15), P = sit(), s = ss(.95, 1.6, t), near = eye ? ss(1.25, .8, eye[1]) * ss(.9, .4, abs(eye[0])) : 0, yaw = eye ? eye[2] : 0;
         P.y = mix(-.05 * put, P.y, s); P.hip = mix(.1 * put, P.hip, s); P.chest = mix(.08 * put, P.chest, s);
         P.feet.hL = s > 0 ? { z: .33 * s, y: .05 * s, curl: -.35 * s, push: -1.15 * s, out: .16 * s } : { z: 0, y: 0 }; P.feet.hR = { ...P.feet.hL };
         P.feet.fL = { z: mix(.1 * put, -.06 + .1 * near, s), y: .07 * sin(PI * clamp((t - .1) / .45)) + s * near * (.13 + .05 * sin(t * 9)), curl: .3 * near * s }; P.feet.fR.z *= s;
@@ -120,7 +120,7 @@
       }
       return sunPose(q, t, first, [yaw, far], sun.step);
     }
-    let name = null, t = 0, fade = 0, pose = null, burst = -1, run = 0, turn = 0, pace = 1, out = false;
+    let name = null, t = 0, fade = 0, pose = null, burst = -1, run = 0, turn = 0, pace = 1, out = false; const gaze = { yaw: 0, v: 0 }; // gaze — куда повёрнута голова и как быстро она поворачивается
 
     return {
       free, sun, get on() { return !!name; }, get time() { return t; },
@@ -133,12 +133,16 @@
         else if (K) {
           t += dt; const q = t % K.loop;
           if (name === 'mouse' && t > K.out) { // мышка бегает кругами, иногда останавливается и встаёт на задние колёса
-            if (!out) { out = true; run = 0; turn = me.yaw + .1; pace = 1; }
+            if (!out) { out = true; run = 0; turn = me.yaw + .1; pace = 1; gaze.yaw = gaze.v = 0; }
             const live = t - K.out, stand = live > 2.4 && live % 3.4 > 2.5 ? 1 : 0; run += dt * (1 - ss(2.35, 2.55, live % 3.4) * (live > 2 ? 1 : 0)) * ss(0, .5, live);
             const at = k => { const a = turn + run * 1.75 + .5 * sin(run * 1.1), r = (mix(.62, 1.2, ss(0, .8, run)) + .24 * sin(run * 2.3)) * k; return [me.x + sin(a) * r, me.z + cos(a) * r]; };
             const ok = free(...at(pace + .12)); pace = clamp(pace + (ok ? .5 : -2.5) * dt, .5, 1); // рядом ящик — бежит ближе к коту
             const [x, z] = at(pace); mouse.walk(dt, x, floor(x, z, me.y), z, ss(0, .35, live), stand);
-            const dx = x - me.x, dz = z - me.z, a = Math.atan2(dx, dz) - me.yaw; eye = [a - 2 * PI * Math.round(a / (2 * PI)), Math.hypot(dx, dz)];
+            const dx = x - me.x, dz = z - me.z, a = Math.atan2(dx, dz) - me.yaw; const side = a - 2 * PI * Math.round(a / (2 * PI));
+            // За спину кот не смотрит: чем дальше мышка ушла назад, тем прямее он держит голову, а потом встречает мышку с другой стороны.
+            // Голова движется как на мягкой пружинке, поэтому не дёргается
+            const want = clamp(side, -1.15, 1.15) * (1 - ss(1.5, 2.7, abs(side))); for (let i = 0; i < 2; i++) { gaze.v += (36 * (want - gaze.yaw) - 12 * gaze.v) * dt / 2; gaze.yaw += gaze.v * dt / 2; }
+            eye = [side, Math.hypot(dx, dz), gaze.yaw];
           }
           pose = K.pose(t, q, eye); pose.w = ss(0, .55, t);
         } else if (pose) { fade = max(0, fade - dt * 5); if (!fade) pose = null; }

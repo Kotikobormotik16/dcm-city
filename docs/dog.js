@@ -93,7 +93,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         } else if (wait > 0) { wait -= dt; wag = .5; }
         else {
           const [px, pz] = town ? town.beat(self) : home[point], a = atan2(px - at.x, pz - at.z);
-          if (hypot(px - at.x, pz - at.z) < (town ? .7 : .3)) { if (town) self.goal = null; else point = (point + 1) % home.length; if (!town || Math.random() < .3) wait = 1.5 + Math.random() * 2; if (Math.random() < (town ? .12 : .6)) { tricks.start(TRICK); wait = TRICK_TIME + .5; } } else { walk(a, WALK); face = a; rate = 4; }
+          if (hypot(px - at.x, pz - at.z) < (town ? town.taken?.(self, px, pz) ? 2.4 : .7 : .3)) { if (town) self.goal = null; else point = (point + 1) % home.length; if (!town || Math.random() < .3) wait = 1.5 + Math.random() * 2; if (Math.random() < (town ? .12 : .6)) { tricks.start(TRICK); wait = TRICK_TIME + .5; } } else { const b = a + (town?.avoid?.(self, a) || 0); walk(b, WALK); face = b; rate = 4; }
         }
         if (quiet > HEAL_WAIT) hp = min(HEALTH, hp + HEAL * dt);
       } else if (state === 'ищет') { // кот пропал: идёт туда, где видел его в последний раз, и всё там обнюхивает

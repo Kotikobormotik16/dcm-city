@@ -26,6 +26,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeB
   const T0 = {
     ...town, lie: 1e9 /* сам не встаёт: проиграл — значит проиграл */, known: false, get wanted() { return stars > 0; }, get speed() { return SPEED[stars]; },
     turn: self => { const busy = units.filter(u => u.dog.on && ['рычит', 'прыгает', 'кусает'].includes(u.dog.state)); return busy.some(u => u.dog === self) || busy.length < TURNS[stars]; },
+    avoid: (self, a) => people.avoid(self, a), taken: (self, x, z) => people.taken(self, x, z), // на обходе полицейский тоже обходит игрока и жителей
     struck: (self, ko) => crime(ko ? 3 : 1),
     // обход: следующая точка на тротуаре или на тропе
     beat(self) {

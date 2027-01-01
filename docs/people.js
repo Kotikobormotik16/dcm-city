@@ -67,6 +67,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
   const DAY = 14, NIGHT = 6;      // сколько прохожих гуляет рядом с игроком днём и ночью
   const HEALTH = 60, FLEE = 7;    // здоровье жителя и сколько секунд он убегает
   const LIE = 10;                 // сколько лежит без сил
+  const LOOK = 3;                 // за сколько метров житель замечает препятствие
   const SEE = 62;                 // дальше этого прохожих не видно, там их и нет
 
   /* ---------- кто где живёт ---------- */
@@ -114,7 +115,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     for (let i = 0; i < 14; i++) {
       const a = town.net[floor(random() * town.net.length)], b = a.to[floor(random() * a.to.length)], k = random(), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, l = hypot(x - me.x, z - me.z);
       if (l > SEE - 6 || l < (first ? 7 : 16) || (!first && l < 48 && seen(x, me.y, z)) || !town.dry(x, z) || list.some(p => p.on && hypot(p.at.x - x, p.at.z - z) < 4)) continue;
-      const y = town.floor(x, z, 99); Object.assign(q.at, { x, z, y, vx: 0, vz: 0, yaw: atan2(b.x - a.x, b.z - a.z) }); Object.assign(q, { on: true, room: null, base: y, node: b, prev: a, hp: HEALTH, wait: 0, pace: .95 + random() * .7, stuck: 0, jam: 0, climb: 0, went: 1, pose: null, w: 0 }); go(q, 'идёт');
+      const y = town.floor(x, z, 99); Object.assign(q.at, { x, z, y, vx: 0, vz: 0, yaw: atan2(b.x - a.x, b.z - a.z) }); Object.assign(q, { on: true, room: null, base: y, node: b, prev: a, hp: HEALTH, wait: 0, pace: .95 + random() * .7, stuck: 0, hello: 0, pass: 0, jam: 0, climb: 0, went: 1, pose: null, w: 0 }); go(q, 'идёт');
       const L = lairs[q.s.kind], i0 = list.indexOf(q); label(q, L[(i0 * 7 + floor(random() * 3) * 5) % L.length].owner); return;
     }
   }
@@ -132,7 +133,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
 
   let slow = 0, begun = false;
   return {
-    list, cops, homes, get ready() { return !left; }, off, seen, spawn, settle,
+    list, cops, homes, get ready() { return !left; }, off, seen, spawn, settle, avoid, taken,
     near: r => list.filter(q => q.on && hypot(q.at.x - me.x, q.at.z - me.z) < r),
     update(dt, camera) {
       eye = camera.position; frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
@@ -146,16 +147,31 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     },
   };
 
+  // обойти того, кто стоит на пути: игрока, другого жителя. Возвращает, на сколько свернуть от направления a
+  function avoid(q, a) {
+    const s = sin(a), c = cos(a), at = q.at; let turn = 0, best = 0;
+    const check = (x, z, r) => {
+      const dx = x - at.x, dz = z - at.z, ahead = dx * s + dz * c, side = dx * c - dz * s; if (ahead < -.25 || ahead > LOOK || abs(side) > r) return; // сзади, далеко или сбоку — не мешает
+      const k = (1 - .6 * abs(side) / r) * (1 - .75 * max(0, ahead) / LOOK); if (k < best) return; best = k;
+      if (abs(side) > .4 || !q.pass) q.pass = abs(side) < .12 ? -1 : -sign(side); // с какой стороны обходим. Почти прямо впереди — сторону не меняем, чтобы не топтаться
+      turn = q.pass * (.35 + 1.15 * k);
+    };
+    if (abs(me.y - at.y) < 1.2) check(me.x, me.z, 1.05); for (const p of list) if (p !== q && p.on && !p.room && abs(p.at.x - at.x) < LOOK && abs(p.at.z - at.z) < LOOK) check(p.at.x, p.at.z, .85);
+    if (!best) q.pass = 0; return turn;
+  }
+  // занята ли точка, к которой идёт житель: тогда к ней не протискиваемся, а сразу идём к следующей
+  function taken(q, x, z) { return hypot(me.x - x, me.z - z) < 1.3 || list.some(p => p !== q && p.on && !p.room && hypot(p.at.x - x, p.at.z - z) < 1); }
+
   function move(q, dt, camera) {
     const { at, body } = q; q.t += dt; q.life += dt; const dx = me.x - at.x, dz = me.z - at.z, l = hypot(dx, dz) || 1e-6, to = atan2(dx, dz), still = q.room, close = l < 5 && abs(me.y - at.y) < 1.6; let wx = 0, wz = 0, face = null, rate = 5, pose = null, jaw = 0, wag = 0;
     const walk = (a, v) => { const k = clamp(1.25 - abs(wrap(a - at.yaw)), .1, 1); wx = sin(a) * v * k; wz = cos(a) * v * k; face = a; };
     if (q.state === 'идёт') {
       if (q.wait > 0) { q.wait -= dt; if (q.sits) pose = q.poses.sit(); if (l < 2.2 && close) { face = to; wag = q.dog ? .7 : 0; } }
-      else if (l < 1.5 && close && !me.hidden) { q.wait = 1.5 + random() * 2; q.sits = false; } // встретил игрока: остановился посмотреть
+      else if (l < 1.7 && close && !me.hidden && !(q.hello > q.life) && list.filter(p => p.on && p.wait > 0 && p.hello > p.life && hypot(p.at.x - me.x, p.at.z - me.z) < 3).length < 2) { q.wait = 1.5 + random() * 1.5; q.sits = false; q.hello = q.life + 45; } // встретил игрока: остановился посмотреть. Здоровается один раз, а потом идёт дальше
       else {
         q.node ??= town.nearest(at.x, at.z); const n = q.node; if (!n) return off(q); const p = q.prev || n, a0 = atan2(n.x - p.x, n.z - p.z), px = n.x - cos(a0) * .3 * (p === n ? 0 : 1), pz = n.z + sin(a0) * .3 * (p === n ? 0 : 1); // держимся правой стороны
-        if (hypot(px - at.x, pz - at.z) < .6) { const next = n.to.filter(m => m !== q.prev), m = next[floor(random() * next.length)] || n.to[0]; q.prev = n; q.node = m; if (random() < .22) { q.wait = 3 + random() * 7; q.sits = random() < .6; } }
-        else walk(atan2(px - at.x, pz - at.z) + (q.dodge || 0), q.pace * (q.dog ? 1.1 : 1));
+        const left = hypot(px - at.x, pz - at.z); if (left < .6 || (left < 2.4 && taken(q, px, pz))) { const next = n.to.filter(m => m !== q.prev), m = next[floor(random() * next.length)] || n.to[0]; q.prev = n; q.node = m; if (random() < .22 && l > 4) { q.wait = 3 + random() * 7; q.sits = random() < .6; } }
+        else { const a = atan2(px - at.x, pz - at.z); walk(a + (q.dodge || avoid(q, a)), q.pace * (q.dog ? 1.1 : 1)); }
         if ((q.went ?? 9) < q.pace * .3) { if ((q.jam = (q.jam || 0) + dt) > 5) { q.jam = 0; q.climb = 1.3; } /* застрял надолго, например между столбом и скамейкой: перелезает */ if ((q.stuck += dt) > .9) { q.stuck = 0; q.dodge = q.dodge ? -q.dodge : (random() < .5 ? 1.1 : -1.1); q.dodgeT = 1.1; if (random() < .3) [q.node, q.prev] = [q.prev || q.node, q.node]; } } else { q.stuck = max(0, q.stuck - dt); q.jam = max(0, (q.jam || 0) - dt * .5); } if (q.dodge && (q.dodgeT -= dt) < 0) q.dodge = 0;
       }
     } else if (q.state === 'бежит') { // убегает от игрока по улице
