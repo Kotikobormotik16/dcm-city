@@ -21,9 +21,10 @@ window.makeStory = () => {
 /* ---------- облачко с репликой над головой ---------- */
 window.makeBubble = (T, scene) => {
   const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 768; c.height = 256; const map = new T.CanvasTexture(c); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
-  const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, toneMapped: false, depthWrite: false, fog: false })); s.center.set(.5, 0); s.visible = false; scene.add(s); let left = 0;
+  const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, toneMapped: false, depthWrite: false, fog: false })); s.center.set(.5, 0); s.visible = false; s.renderOrder = 20; /* рисуем в самом конце, иначе море и стёкла закрасят текст */ scene.add(s); let left = 0;
   return {
     get on() { return left > 0; },
+    front(on) { s.material.depthTest = !on; }, // true — облачко поверх всего: его не закроют ни мачта, ни хвост героя
     say(text, time = 2.4, dog = false) {
       left = time; g.clearRect(0, 0, 768, 256); g.font = '700 50px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const lines = ['']; for (const w of text.split(' ')) { const q = (lines.at(-1) + ' ' + w).trim(); if (g.measureText(q).width > 640) lines.push(w); else lines[lines.length - 1] = q; }
@@ -161,7 +162,7 @@ window.questAlex = (T, scene, { world, town, story, heroes, SUN }) => {
       const scared = !won, to = wrap(atan2(me.x - HIM.x, me.z - HIM.z) - HIM.yaw), see = far < 14 && abs(to) < 1.6, nod = talk ? sin(min(1, t * 1.6) * PI) ** 2 : 0, pose = scared ? window.CAT_POSES.fear() : window.CAT_POSES.sit(); pose.w = 1;
       pose.neck = [pose.neck[0] + .12 * nod, (scared ? .45 * sin(life * 1.3) : 0) + (see && !scared ? clamp(to, -1, 1) * .6 : 0), 0];
       g.position.set(HIM.x, Y, HIM.z); g.rotation.set(0, HIM.yaw, 0, 'YXZ'); body.animate({ pose, speed: 0, vy: 0, ground: true, turn: 0, sun: .3, floor: () => 0, lookX: 0, lookY: 0 }, dt);
-      const q = who < 0 ? null : dogs[who]?.dog; if (talk) bubble.stop(); else bubble.update(dt, q ? q.top.x : HIM.x, q ? q.top.y + .12 : Y + (scared ? .95 : 1.25), q ? q.top.z : HIM.z, eye.distanceTo(q ? q.top : g.position));
+      const q = who < 0 ? null : dogs[who]?.dog; bubble.front(A.has(me.x, me.z)); if (talk) bubble.stop(); else bubble.update(dt, q ? q.top.x : HIM.x, q ? q.top.y + .12 : Y + (scared ? .95 : 1.25), q ? q.top.z : HIM.z, eye.distanceTo(q ? q.top : g.position));
     },
     // камера у стены с надписью: за котами видна задняя дверь магазина и лампа
     view(camera) { const wide = clamp(1.6 / camera.aspect, 1, 1.8), d = min(3 * wide, 3.45), x = (HIM.x + YOU.x) / 2; camera.position.set(x - .1, Y + 1.05, HIM.z + d); camera.lookAt(x, Y + .34, HIM.z); camera.fov = 2 * atan(tan(23 * PI / 180) * 3 * wide / d) * 180 / PI; camera.updateProjectionMatrix(); },

@@ -386,7 +386,7 @@ window.buildTown = (T, K, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, 
     let z0 = 190; while (ground(0, z0) > .9 && z0 < 300) z0 += .5; const L = 34, y = 1.05, S = site(0, z0, 0, 0); blocked.push([0, z0, 6]);
     for (let i = 0; i < L / .5; i++) S.put('wood', box(3.4, .1, .46), i % 3 ? '#80705c' : '#716352', [0, y - .05, i * .5 - 1.6]);
     for (let i = 0; i <= 8; i++) for (const s of [-1, 1]) S.put('wood', cyl(.13, .15, 6, 8), '#544636', [s * 1.7, y - 2.5, i * 4 - .5]).round(s * 1.7, -3, i * 4 - .5, .14, y + 3.5);
-    S.solid(0, y - .3, L / 2 - 1.85, 3.4, .3, L); for (const k of [8, 20, 31]) tiny(() => PROPS.lamp(site(1.45, z0 + k, 1, y), -1)); S.sign('ПРИЧАЛ', 0, 2.9, -1.7, 2.2, 0, true); for (const s of [-1, 1]) S.box('wood', '#5f4f3e', s * 1.15, y, -1.7, .1, 2.1, .1);
+    S.solid(0, y - .3, L / 2 - 1.85, 3.4, .3, L); for (const k of [8, 20, 31]) tiny(() => PROPS.lamp(site(1.45, z0 + k, 1, y), -1)); S.sign('ПРИЧАЛ', 0, 4.25, -1.7, 2.9, 0, true); S.box('wood', '#5f4f3e', 0, 4.5, -1.7, 3.3, .12, .14); for (const s of [-1, 1]) S.box('wood', '#5f4f3e', s * 1.52, y - .3, -1.7, .14, 3.85, .14); // вывеска высоко: под ней пройдёт и кот, и камера
     lift = .28; { const S = build('depot', -14, z0 - 20, 1); for (const [x, w] of [[-1.2, 3.8], [2.9, 2.2]]) S.box('plain', CONCRETE, x, -.5, 4.6, w, .5, 1.5, true); } lift = 0;
   }
 

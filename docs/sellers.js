@@ -10,7 +10,7 @@ window.makeSellers = (T, SUN, scene, rooms) => {
   const tag = window.nameTag = who => {
     const c = document.createElement('canvas'), k = c.getContext('2d'); c.width = 512; c.height = 128; k.textAlign = 'center'; k.lineJoin = 'round';
     const line = (text, y, font, color) => { k.font = font; k.lineWidth = 9; k.strokeStyle = 'rgba(10,20,30,.85)'; k.strokeText(text, 256, y); k.fillStyle = color; k.fillText(text, 256, y); }; line(who.name, 56, '700 54px system-ui, sans-serif', '#fff'); if (who.role) line(who.role, 104, '600 34px system-ui, sans-serif', '#ffd27a');
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: true, transparent: true, toneMapped: false })); s.scale.set(1.15, .29, 1); return s;
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const s = new T.Sprite(new T.SpriteMaterial({ map: t, depthTest: true, depthWrite: false, transparent: true, toneMapped: false })); s.renderOrder = 6; /* после моря, иначе вода закрасит имя */ s.scale.set(1.15, .29, 1); return s;
   };
   // два помощника лепят продавцов: сначала тех, кто ближе к игроку
   const wait = [...list]; for (let i = 0; i < 2; i++) (async () => {

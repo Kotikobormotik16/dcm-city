@@ -3,7 +3,7 @@
 /* ---------- полоска здоровья над головой ---------- */
 window.makeHealthBar = (T, name) => {
   const box = document.createElement('div');
-  box.className = 'hp';
+  box.className = 'hp'; box.style.opacity = 0; // пока полоска не нужна, её не видно
   box.innerHTML = `<b>${name}</b><i><u></u><s></s></i><em></em>`;
   document.body.append(box);
   const [late, now, text] = ['u', 's', 'em'].map(q => box.querySelector(q)), v = new T.Vector3();
