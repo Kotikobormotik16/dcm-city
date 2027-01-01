@@ -661,7 +661,7 @@ window.startGame = (T) => {
   }
   function floorUnder(y) {
     const s = sin(me.yaw), c = cos(me.yaw);
-    let f = land(me.x, me.z); // на склоне высоту земли берём под серединой кота, а крыши и ящики — под всеми лапами
+    let f = bed(me.x, me.z); // на склоне высоту земли берём под серединой кота, а крыши и ящики — под всеми лапами
     for (const o of [.24, 0, -.26]) { const x = me.x + s * o, z = me.z + c * o; for (const b of close(x, z)) { const t = topAt(b, x, z); if (t <= y && t > f && inside(b, x, z)) f = t; } }
     return f;
   }
@@ -687,7 +687,8 @@ window.startGame = (T) => {
     return hit;
   }
   /* ---------- земля острова: склоны и вода ---------- */
-  const DEEP = .3;          // глубже этого кот в воду не пойдёт (в метрах)
+  const FLOAT = .5, SWIM_COST = 7, SWIM_SLOW = .5; // глубже FLOAT метров кот плывёт. SWIM_COST — сколько энергии в секунду это отнимает, SWIM_SLOW — во сколько раз медленнее бега
+  const bed = (x, z) => { const h = land(x, z); return world.water && h < -FLOAT ? -FLOAT : h; }; // опора под котом: земля, а на глубине — вода
   const OFF_TRAIL = 8;      // на сколько метров вверх можно забраться по горе без тропы
   let base = 0, baseAt = [1e9, 0], moved = true, slipTime = 0; // base — высота, на которой кот сошёл с тропы
   let dryAt = [START[0], START[2], START[1]], dryWait = 0, wetToast = 0;
@@ -704,10 +705,15 @@ window.startGame = (T) => {
     // прыгнул в скалу: дальше неё не пускаем. Раньше игра сама поднимала кота на высоту скалы, и по стене можно было «допрыгать» до вершины
     if (!me.ground && h > me.y && steep > STEEP) { stop(1); if (land(me.x, me.z) > me.y) { me.x = ox; me.z = oz; } }
     if (onLand && steep > STEEP) { stop(1); const k = min(6, 1.2 + (steep - STEEP) * 9) * dt; me.x -= nx * k; me.z -= nz * k; me.slip = slippery(me.x, me.z); me.sprint = false; if ((slipTime += dt) > .7 && wetToast < 0) { wetToast = 8; toast('Слишком круто и скользко! Иди по тропе'); } } else if (onLand) slipTime = 0; // слишком круто: съезжает и оттолкнуться не может
-    if (onLand && h < -DEEP) { stop(-1); me.x += nx * dt * 1.4; me.z += nz * dt * 1.4; if (wetToast < 0) { wetToast = 6; toast('Дальше глубоко! Коты не любят плавать'); } }
-    if (!me.ground && me.y < -.2 && h < -DEEP - .1) { // упал в глубокую воду: выбирается на сухое место
-      dust(me.x, 0, me.z, 18, 2, '#e4f5fb'); shake = .6; me.sprint = false; dash.left = 0; Object.assign(me, { x: dryAt[0], z: dryAt[1], vx: 0, vy: 0, vz: 0, burn: 0 });
-      me.y = floorAt(me.x, me.z, dryAt[2] + .3); me.ground = true; camY = me.y; dust(me.x, me.y + .3, me.z, 12, 1.2, '#cfeaf5'); toast(land(me.x, me.z) > 0 ? 'Плюх! Мокрый кот вернулся на берег' : 'Плюх! Мокрый кот выбрался из воды');
+    // глубоко: лапы не достают до дна, и кот плывёт. Плыть медленно и тяжело, силы кончаются, и тогда волна выносит его на берег
+    const was = me.swim; me.swim = me.ground && h < -FLOAT && me.y < -FLOAT + .1 && me.ko <= 0;
+    if (me.swim) {
+      me.sprint = false; me.stamina = max(0, me.stamina - (hypot(me.vx, me.vz) > .5 ? SWIM_COST : SWIM_COST * .6) * dt);
+      if (!was && wetToast < 0) { wetToast = 12; toast('Коты не любят плавать! Но раз надо…'); }
+      if (me.stamina <= 0 || max(abs(me.x), abs(me.z)) > world.SIZE / 2 - 8) {
+        dust(me.x, 0, me.z, 18, 2, '#e4f5fb'); dash.left = 0; Object.assign(me, { x: dryAt[0], z: dryAt[1], vx: 0, vy: 0, vz: 0, burn: 0, swim: false });
+        me.y = floorAt(me.x, me.z, dryAt[2] + .3); me.ground = true; camY = me.y; dust(me.x, me.y + .3, me.z, 12, 1.2, '#cfeaf5'); wetToast = 4; toast('Силы кончились, и волна вынесла кота на берег');
+      }
     }
   }
   /* ---------- вода: брызги, круги и мокрая шерсть ---------- */
@@ -733,7 +739,7 @@ window.startGame = (T) => {
     const f = on * ((keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)), r = on * ((keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0)), l = hypot(f, r) || 1;
     const wx = (-sin(camYaw) * f + cos(camYaw) * r) / l, wz = (-cos(camYaw) * f - sin(camYaw) * r) / l, want = f || r;
     if (f <= 0) me.sprint = false;
-    const pace = (me.sprint ? SPRINT : RUN) * (me.wade > .08 ? WADE_SLOW : 1) * HEROES[hero].speed * (me.boost.speed > 0 ? window.BOOST.speed : 1) * (1 - FROST_SLOW * iced()); // у каждого героя своя скорость, а лёд её уменьшает
+    const pace = (me.sprint ? SPRINT : RUN) * (me.swim ? SWIM_SLOW : me.wade > .08 ? WADE_SLOW : 1) * HEROES[hero].speed * (me.boost.speed > 0 ? window.BOOST.speed : 1) * (1 - FROST_SLOW * iced()); // у каждого героя своя скорость, а лёд её уменьшает
     const speed = want ? pace : 0, grip = me.ground ? (want ? 9 : 12) : (want ? 6 : 2.5);
     const before = me.yaw, dashing = dash.left > 0;
     dash.wait = max(0, dash.wait - dt);
@@ -747,12 +753,12 @@ window.startGame = (T) => {
 
     // прыжок: прощаем нажатие чуть раньше или чуть позже, чем нужно
     me.sinceJumpKey += dt; me.sinceGround = me.ground && !me.slip ? 0 : me.sinceGround + dt;
-    if (on && me.sinceJumpKey < .13 && me.sinceGround < .1) { me.vy = JUMP * (HEROES[hero].jump || 1); me.ground = false; me.stamina = max(0, me.stamina - JUMP_COST); me.sinceGround = me.sinceJumpKey = 9; dust(me.x, me.y, me.z, 4, .5); }
+    if (on && me.sinceJumpKey < .13 && me.sinceGround < .1) { me.vy = JUMP * (HEROES[hero].jump || 1) * (me.swim ? .7 : 1); me.ground = false; me.stamina = max(0, me.stamina - JUMP_COST); me.sinceGround = me.sinceJumpKey = 9; dust(me.x, me.y, me.z, 4, .5); }
 
     // энергия: ускорение тратит, отдых и обычный бег возвращают. В воздухе не меняется
     if (me.ground && !dashing) {
       if (me.sprint && hypot(me.vx, me.vz) > RUN) me.stamina -= SPRINT_COST * dt;
-      else if (!me.sprint && !attack) me.stamina += STAMINA_BACK * dt;
+      else if (!me.sprint && !attack && !me.swim) me.stamina += STAMINA_BACK * dt;
       me.stamina = clamp(me.stamina, 0, STAMINA);
       if (me.stamina === 0) me.sprint = false; // силы кончились: дальше бежим обычно
     }
@@ -778,7 +784,7 @@ window.startGame = (T) => {
       if (world.ceiling) { const top = world.ceiling(me.x, me.z) - TALL; if (me.y > top && me.vy > 0) { me.y = max(old, top); me.vy = 0; } } // свод пещеры
       const fl = floorUnder(old + .06); if (me.vy > 0 && me.y < fl && fl === land(me.x, me.z) && !slippery(me.x, me.z)) me.y = fl; // прыгнул в пологий склон
       if (me.vy <= 0 && me.y <= fl) {
-        cat.land(-me.vy); if (-me.vy > SAFE_FALL && me.ko <= 0) loseHealth((-me.vy - SAFE_FALL) * FALL_DAMAGE);
+        cat.land(-me.vy); if (-me.vy > SAFE_FALL && me.ko <= 0 && !(land(me.x, me.z) < -FLOAT && fl <= -FLOAT)) /* в глубокую воду падать не больно */ loseHealth((-me.vy - SAFE_FALL) * FALL_DAMAGE);
         if (me.vy < -4 && !(world.water?.(me.x, me.z, fl) > fl + .05)) dust(me.x, fl, me.z, 7, 1); me.y = fl; me.vy = 0; me.ground = true; if (world.ground) touch(); if (world.ground && fl === land(me.x, me.z)) me.slip = slippery(me.x, me.z); } // на скользкое приземлился — оттолкнуться нельзя
     }
     if (me.y < -14) {
@@ -884,14 +890,14 @@ window.startGame = (T) => {
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
     const size = HEROES[hero].size;
     // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
-    const flat = !world.ground || !me.ground || me.y > land(me.x, me.z) + .06, rise = flat ? 0 : (land(me.x + s * .35, me.z + c * .35) - land(me.x - s * .35, me.z - c * .35)) / .7; tilt = near(tilt, clamp(Math.atan(rise), -.75, .75), 12, dt); const lean = Math.tan(tilt);
-    for (const g of [cat.group, effects]) { g.position.set(me.x, me.y, me.z); g.rotation.set(-tilt, me.yaw, 0, 'YXZ'); }
+    const flat = !world.ground || !me.ground || me.swim || me.y > land(me.x, me.z) + .06, rise = flat ? 0 : (land(me.x + s * .35, me.z + c * .35) - land(me.x - s * .35, me.z - c * .35)) / .7; tilt = near(tilt, clamp(Math.atan(rise), -.75, .75), 12, dt); const lean = Math.tan(tilt);
+    for (const g of [cat.group, effects]) { g.position.set(me.x, me.y + (me.swim ? .05 * sin(time * 3.1) : 0), me.z); /* на воде кот качается */ g.rotation.set(-tilt, me.yaw, 0, 'YXZ'); }
     const look = wrap(camYaw + PI - me.yaw);
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
     cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size, vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
-      floor: (x, z) => (floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean }, dt);
+      floor: (x, z) => (max(me.swim ? -FLOAT - .12 : -1e9, floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4))) - me.y) / size - z * lean }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
       p.age += dt * 1.9; const o = p.s.position; o.x += p.v[0] * dt; o.y += p.v[1] * dt; o.z += p.v[2] * dt;

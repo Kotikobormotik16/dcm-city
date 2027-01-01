@@ -154,7 +154,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 // Подключаем three.js (он умеет рисовать 3D), а потом наши файлы по очереди
 (async () => {
   const go = document.querySelector('#go');
-  const VER = '?v=9c642a4'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
+  const VER = '?v=bd05c1c'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
   const load = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src + VER; s.onload = ok; s.onerror = () => bad(new Error('Не нашёлся файл ' + src)); document.head.append(s); });
   let T;
   try { T = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
