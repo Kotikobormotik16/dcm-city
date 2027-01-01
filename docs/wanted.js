@@ -1,6 +1,6 @@
 // Розыск: за удар по жителю дают звёзды, и приходит полиция. Чем больше звёзд, тем больше псов.
 // Сам пёс (как он гонится, рычит и кусает) описан в dog.js, а здесь — сколько их, откуда они приходят и когда уходят.
-window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeBar }) => {
+window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, loot, makeBar }) => {
   const { sin, cos, min, max, abs, hypot, floor, random, PI } = Math;
   /* числа, которые можно менять */
   const COPS = [0, 2, 3, 5, 7, 10];     // сколько псов гонится за игроком при 0, 1, 2, 3, 4 и 5 звёздах
@@ -27,7 +27,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeB
     ...town, lie: 1e9 /* сам не встаёт: проиграл — значит проиграл */, known: false, get wanted() { return stars > 0; }, get speed() { return SPEED[stars]; },
     turn: self => { const busy = units.filter(u => u.dog.on && ['рычит', 'прыгает', 'кусает'].includes(u.dog.state)); return busy.some(u => u.dog === self) || busy.length < TURNS[stars]; },
     avoid: (self, a) => people.avoid(self, a), taken: (self, x, z) => people.taken(self, x, z), // на обходе полицейский тоже обходит игрока и жителей
-    struck: (self, ko) => crime(ko ? 3 : 1),
+    struck: (self, ko) => { crime(ko ? 3 : 1); if (ko) loot(self); },
     // обход: следующая точка на тротуаре или на тропе
     beat(self) {
       if (self.goal) return self.goal; if (self.path) { const { p } = self.path; self.path.i += self.path.d; if (self.path.i < 0 || self.path.i >= p.length) { self.path.d *= -1; self.path.i += self.path.d * 2; } return self.goal = p[self.path.i]; }

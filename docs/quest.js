@@ -90,7 +90,7 @@ window.questPurga = (T, scene, { world, story, heroes }) => {
     end() { tag.visible = false; },
     update(dt, me, talk, t) {
       life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), deep = far < 45 && Math.abs(me.y - F.y) < 14, g = body.group;
-      g.visible = deep; tag.visible = deep && !talk && far < 9 && far > 2.2; tag.position.set(HIM.x + .25, F.y + 1.5, HIM.z); if (!deep) return;
+      g.visible = deep; if (deep) body.detail(talk ? 1 : clamp(4 / far, .1, 1)); tag.visible = deep && !talk && far < 9 && far > 2.2; tag.position.set(HIM.x + .25, F.y + 1.5, HIM.z); if (!deep) return;
       const to = wrap(atan2(me.x - HIM.x, me.z - HIM.z) - HIM.yaw), see = far < 9 && Math.abs(to) < 1.8, nod = talk ? sin(min(1, t * 1.6) * PI) ** 2 : 0, pose = window.CAT_POSES.sit(); pose.w = 1;
       pose.neck = [pose.neck[0] + .12 * nod, pose.neck[1] + (see ? clamp(to, -1, 1) * .6 : .3 * sin(life * .4)), 0]; // смотрит на гостя, а без него на огонь
       g.position.set(HIM.x, F.y, HIM.z); g.rotation.set(0, HIM.yaw, 0, 'YXZ'); body.animate({ pose, speed: 0, vy: 0, ground: true, turn: 0, sun: .5, floor: () => 0, lookX: 0, lookY: 0 }, dt);
@@ -101,7 +101,7 @@ window.questPurga = (T, scene, { world, story, heroes }) => {
 };
 
 /* ---------- Алекс: ссора и драка в тёмном закоулке ---------- */
-window.questAlex = (T, scene, { world, town, story, heroes, SUN }) => {
+window.questAlex = (T, scene, { world, town, story, heroes, SUN, loot }) => {
   const { sin, cos, min, max, abs, hypot, atan2, tan, atan, PI } = Math, wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), clamp = (x, a, b) => min(b, max(a, x)); if (story.has('alex') || !town) return null;
   const A = window.ALLEY, Y = A.y, HIM = { x: 36.1, z: 156, yaw: -PI / 2 }, YOU = { x: 34.2, z: 156, yaw: PI / 2 };
   /* числа, которые можно менять */
@@ -123,7 +123,7 @@ window.questAlex = (T, scene, { world, town, story, heroes, SUN }) => {
   const rules = {
     ...town, lie: 1e9, speed: 1, get known() { return fight && !won && !!hero && !hero.ko && !hidden && inYard(hero.x, hero.z, LEASH); }, get wanted() { return fight && !won && hidden; },
     turn: self => breath <= 0 && !dogs.some(q => q.dog !== self && busy(q.dog)), // нападают по одному
-    struck: () => { if (!won) fight = true; }, post: self => posts.get(self), beat: self => [posts.get(self).x, posts.get(self).z], way: () => null,
+    struck: (self, ko) => { if (!won) fight = true; if (ko) loot?.(self); }, post: self => posts.get(self), beat: self => [posts.get(self).x, posts.get(self).z], way: () => null,
     step(at, ...a) { const y = town.step(at, ...a); if (!won) { at.x = clamp(at.x, A.x0 + .7, A.x1 - .7); at.z = clamp(at.z, A.z0 + .7, A.z1 - .7); } return y; }, // из закоулка не выходят
   };
   const home = () => { for (const { dog } of dogs) { const p = posts.get(dog); dog.place(p.x, p.z, p.yaw); } fight = false; line = 0; pause = .5; bubble.stop(); };
@@ -158,7 +158,7 @@ window.questAlex = (T, scene, { world, town, story, heroes, SUN }) => {
       if (!fight && !won && far < 26 && !bubble.on && (pause -= dt) < 0) { const [k, text] = ROW[line++ % ROW.length]; shout(k, text, 2.3); pause = .35; }
     },
     update(dt, me, talk, t) {
-      life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), g = body.group; g.visible = ready && far < 70; if (!g.visible) { bubble.stop(); return; }
+      life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), g = body.group; g.visible = ready && far < 60; if (!g.visible) { bubble.stop(); return; } body.detail(talk ? 1 : clamp(3.5 / far, .05, 1)); // издалека рисуем меньше шерстинок: иначе Алекс за домами тормозит всю площадь
       const scared = !won, to = wrap(atan2(me.x - HIM.x, me.z - HIM.z) - HIM.yaw), see = far < 14 && abs(to) < 1.6, nod = talk ? sin(min(1, t * 1.6) * PI) ** 2 : 0, pose = scared ? window.CAT_POSES.fear() : window.CAT_POSES.sit(); pose.w = 1;
       pose.neck = [pose.neck[0] + .12 * nod, (scared ? .45 * sin(life * 1.3) : 0) + (see && !scared ? clamp(to, -1, 1) * .6 : 0), 0];
       g.position.set(HIM.x, Y, HIM.z); g.rotation.set(0, HIM.yaw, 0, 'YXZ'); body.animate({ pose, speed: 0, vy: 0, ground: true, turn: 0, sun: .3, floor: () => 0, lookX: 0, lookY: 0 }, dt);
@@ -194,7 +194,7 @@ window.questKogot = (T, scene, { world, story, heroes, bag }) => {
     act(step) { if (step === 'deal') { asked = true; try { localStorage.setItem(KEY, 'рыба'); } catch {} } if (step === 'give') bag.take('fish', FISH); },
     end() { tag.visible = false; try { localStorage.removeItem(KEY); } catch {} },
     update(dt, me, talk, t) {
-      life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), cabin = A.room(me.x, me.z, me.y) === 'captain', on = cabin || (far < 12 && abs(me.y - Y) < 1.5), g = body.group; /* за закрытой дверью его не рисуем */ g.visible = on; tag.visible = on && !talk && far < 7 && far > 1.6 && cabin; tag.position.set(HIM.x, Y + SEAT + 1.65, HIM.z); if (!on) return;
+      life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), cabin = A.room(me.x, me.z, me.y) === 'captain', on = cabin || (far < 12 && abs(me.y - Y) < 1.5), g = body.group; /* за закрытой дверью его не рисуем */ g.visible = on; if (on) body.detail(talk ? 1 : clamp(4 / far, .2, 1)); tag.visible = on && !talk && far < 7 && far > 1.6 && cabin; tag.position.set(HIM.x, Y + SEAT + 1.65, HIM.z); if (!on) return;
       const to = wrap(atan2(me.x - HIM.x, me.z - HIM.z) - HIM.yaw), see = far < 7 && abs(to) < 1.8, nod = talk ? sin(min(1, t * 1.6) * PI) ** 2 : 0, pose = window.CAT_POSES.sit(); pose.w = 1;
       pose.neck = [pose.neck[0] + .12 * nod, pose.neck[1] + (see ? clamp(to, -1, 1) * .6 : .3 * sin(life * .5)), 0];
       g.position.set(HIM.x, Y + SEAT, HIM.z); g.rotation.set(0, HIM.yaw, 0, 'YXZ'); body.animate({ pose, speed: 0, vy: 0, ground: true, turn: 0, sun: .35, floor: () => 0, lookX: 0, lookY: 0 }, dt);

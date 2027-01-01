@@ -22,9 +22,9 @@ window.makeHealthBar = (T, name) => {
       if (on) box.style.transform = `translate(-50%,-100%) translate(${(v.x + 1) / 2 * innerWidth}px,${(1 - v.y) / 2 * innerHeight}px) scale(${Math.min(1, Math.max(.8, 5 / far))})`;
     },
     // цифра урона, которая подпрыгивает и тает
-    number(amount, at, camera, big, who = '') { // who: 'mine' — урон получил сам игрок, 'ice' — урон от холода, 'fire' — от огня. Число меньше нуля — это лечение
+    number(amount, at, camera, big, who = '') { // who: 'mine' — урон получил сам игрок, 'ice' — урон от холода, 'fire' — от огня, 'coin' — полученные искры. Число меньше нуля — это лечение
       v.copy(at).project(camera); if (v.z > 1) return;
-      const n = document.createElement('div'); n.className = 'dmg' + (big ? ' big' : '') + (who ? ' ' + who : '') + (amount < 0 ? ' heal' : ''); n.textContent = amount < 0 ? '+' + -amount : '−' + amount;
+      const n = document.createElement('div'); n.className = 'dmg' + (big ? ' big' : '') + (who ? ' ' + who : '') + (amount < 0 ? ' heal' : ''); n.textContent = who === 'coin' ? '+' + amount : amount < 0 ? '+' + -amount : '−' + amount;
       n.style.left = (v.x + 1) / 2 * innerWidth + (Math.random() - .5) * 60 + 'px'; n.style.top = (1 - v.y) / 2 * innerHeight + 'px';
       document.body.append(n); n.addEventListener('animationend', () => n.remove());
     },

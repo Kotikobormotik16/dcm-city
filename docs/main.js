@@ -49,6 +49,10 @@ window.startGame = (T) => {
   // мышка-бомба Когтя
   const MOUSE_COST = 30;    // энергия за бросок
   const MOUSE_WAIT = 5;     // сколько секунд Коготь собирает новую мышку
+  const LOOT_FOLK = 2;      // сколько искр даёт победа над жителем
+  const LOOT_THUG = 3;      // над псом-задирой из квеста
+  const LOOT_DOG = 5;       // над полицейским псом
+  const LOOT_WAIT = 300;    // через сколько секунд за того же самого дадут снова
   const MOUSE_DAMAGE = 25;  // урон в середине взрыва. На краю — вдвое меньше
   const MOUSE_RADIUS = 1.8; // на каком расстоянии взрыв ещё достаёт
   const MOUSE_SPEED = 9.5;  // скорость броска
@@ -117,8 +121,20 @@ window.startGame = (T) => {
   let hero = 0, cat = HEROES[0].cat; // кем играем сейчас
   const effects = new T.Group(); scene.add(effects); // следы когтей и полосы рывка: они общие для всех героев
   const camera = new T.PerspectiveCamera(55, 1, .05, world.far || 400);
-  let quality = min(devicePixelRatio, 1.5);
-  const resize = () => { renderer.setPixelRatio(quality); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; };
+  // Ступеньки качества. Если компьютеру тяжело, игра сама спускается на ступеньку ниже.
+  // sharp — чёткость картинки, fur — сколько шерстинок оставить, crowd — сколько ещё убрать у далёких жителей, shade — раз во сколько кадров обновлять тени
+  const STEPS = [{ sharp: 1, fur: 1, crowd: .8, shade: 2 }, { sharp: 1, fur: .7, crowd: .7, shade: 2 }, { sharp: .85, fur: .6, crowd: .6, shade: 2 }, { sharp: .72, fur: .5, crowd: .5, shade: 3 }, { sharp: .6, fur: .4, crowd: .4, shade: 3 }];
+  let level = 0, beat = 0; try { level = clamp(+localStorage.getItem('dcm-level') || 0, 0, STEPS.length - 1); } catch {} // какое качество подошло этому компьютеру в прошлый раз
+  window.TUNE = STEPS[level]; const setLevel = n => { level = n; window.TUNE = STEPS[n]; resize(); try { localStorage.setItem('dcm-level', n); } catch {} };
+  renderer.shadowMap.autoUpdate = false; scene.onBeforeRender = () => { if (beat++ % window.TUNE.shade === 0) renderer.shadowMap.needsUpdate = true; };
+  // Где стоит каждый предмет, three.js пересчитывает каждый кадр, даже если предмет спрятан. Мы спрятанные пропускаем, пока они не появятся
+  const plain = T.Object3D.prototype.updateMatrixWorld, place = (o, force) => {
+    if (!o.visible) { o.stale = true; return; } if (o.stale) { o.stale = false; force = true; } if (o.updateMatrixWorld !== plain) { o.updateMatrixWorld(force); return; }
+    if (o.matrixAutoUpdate) o.updateMatrix(); if (o.matrixWorldNeedsUpdate || force) { if (o.parent) o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix); else o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; force = true; }
+    for (const c of o.children) place(c, force);
+  };
+  scene.updateMatrixWorld = force => { for (const c of scene.children) place(c, force); };
+  const resize = () => { renderer.setPixelRatio(min(devicePixelRatio, 1.5) * window.TUNE.sharp); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; };
   resize(); addEventListener('resize', resize);
 
   // мягкое пятно под котом: по нему видно, куда приземлишься
@@ -165,53 +181,9 @@ window.startGame = (T) => {
     m.frustumCulled = false; m.visible = false; effects.add(m); return m;
   })();
 
-  /* ---------- царапины на ящиках ---------- */
-  const SCRATCH = (() => {
-    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.lineCap = 'round';
-    for (let i = 0; i < 4; i++) {
-      const x = 34 + i * 20, top = 14 + abs(i - 1.5) * 9, end = 112 - abs(i - 1.5) * 10;
-      for (const [color, w, o] of [['rgba(255,226,176,.75)', 7, 1.6], ['rgba(28,14,6,.95)', 4.6, 0]]) {
-        for (let k = 0; k < 20; k++) { const t = k / 20, u = (k + 1) / 20, q = v => [x + o + 16 - 32 * v + 7 * sin(v * PI), mix(top, end, v)]; g.strokeStyle = color; g.lineWidth = w * (.25 + sin((t + .025) * PI)); g.beginPath(); g.moveTo(...q(t)); g.lineTo(...q(u)); g.stroke(); }
-      }
-    }
-    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
-  })();
-  // такая же царапина, но белая: после огненных когтей она сначала светится
-  const HOT = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.drawImage(SCRATCH.image, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128); return new T.CanvasTexture(c); })();
-  const marks = Array.from({ length: 24 }, () => {
-    const m = new T.Mesh(new T.PlaneGeometry(.42, .42), new T.MeshBasicMaterial({ map: SCRATCH, transparent: true, depthWrite: false, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 }));
-    m.visible = false; m.userData.age = 99; scene.add(m); return m;
-  });
-  let nextMark = 0;
-  function scratch(p, n, box, mirror, hot) {
-    const m = marks[nextMark++ % marks.length], half = .23;
-    // сдвигаем царапину, чтобы она не вылезала за край ящика
-    const x = n[0] ? p[0] : clamp(p[0], box.x0 + half, box.x1 - half), z = n[2] ? p[2] : clamp(p[2], box.z0 + half, box.z1 - half), y = clamp(p[1], box.y0 + half, box.y1 - half);
-    m.position.set(x + n[0] * .014, y, z + n[2] * .014); m.rotation.y = Math.atan2(n[0], n[2]); m.scale.x = mirror; m.visible = true; m.userData.age = 0; m.userData.hot = hot; m.material.map = hot ? HOT : SCRATCH; m.material.color.set('#fff');
-  }
-
-  /* ---------- щепки ---------- */
-  const chipMesh = new T.InstancedMesh(new T.BoxGeometry(.05, .012, .016), new T.MeshLambertMaterial(), 40), chipColor = new T.Color();
-  for (let i = 0; i < 40; i++) chipMesh.setColorAt(i, chipColor); // у каждой щепки свой цвет
-  chipMesh.frustumCulled = false; scene.add(chipMesh);
-  const chips = Array.from({ length: 40 }, () => ({ p: new T.Vector3(0, -99, 0), v: new T.Vector3(), r: new T.Euler(), age: 9 }));
-  let nextChip = 0; const chipM = new T.Object3D();
-  function chipsFly(p, n, color = '#c79558') {
-    for (let i = 0; i < 10; i++) {
-      const c = chips[nextChip++ % chips.length], q = () => Math.random() - .5;
-      chipMesh.setColorAt(chips.indexOf(c), chipColor.set(color)); chipMesh.instanceColor.needsUpdate = true;
-      c.age = 0; c.p.set(p[0] + q() * .25, p[1] + q() * .25, p[2] + q() * .25); c.v.set(n[0] * (1 + Math.random() * 1.6) + q() * 2, 1 + Math.random() * 2.2, n[2] * (1 + Math.random() * 1.6) + q() * 2); c.r.set(q() * 6, q() * 6, q() * 6);
-    }
-  }
-  function moveEffects(dt) {
-    chips.forEach((c, i) => {
-      c.age += dt;
-      if (c.age < 1.4) { c.v.y -= 12 * dt; c.p.addScaledVector(c.v, dt); const f = floorAt(c.p.x, c.p.z, c.p.y + .1) + .01; if (c.p.y < f) { c.p.y = f; c.v.set(c.v.x * .3, -c.v.y * .25, c.v.z * .3); } else { c.r.x += dt * 9; c.r.z += dt * 7; } }
-      chipM.position.copy(c.p); chipM.rotation.copy(c.r); chipM.scale.setScalar(c.age < 1.4 ? min(1, (1.4 - c.age) * 4) : 0); chipM.updateMatrix(); chipMesh.setMatrixAt(i, chipM.matrix);
-    });
-    chipMesh.instanceMatrix.needsUpdate = true;
-    for (const m of marks) if (m.visible) { m.userData.age += dt; m.material.opacity = clamp((14 - m.userData.age) / 3, 0, 1); if (m.userData.hot) { const k = m.userData.age / 2.6; if (k < 1) m.material.color.setRGB(1, .75 * (1 - k) ** 2 + .02, .3 * (1 - k) ** 5).multiplyScalar(1 - k * .75); else { m.userData.hot = false; m.material.map = SCRATCH; m.material.color.set('#fff'); } } m.visible = m.userData.age < 14; }
-  }
+  /* ---------- царапины и кусочки от ударов: marks.js ---------- */
+  const hits = window.makeMarks(T, scene, { floorAt: (x, z, y) => floorAt(x, z, y), dust }), marks = hits.marks;
+  function moveEffects(dt) { hits.update(dt); }
 
   /* ---------- мишень ---------- */
   // На острове пока никто не живёт. Вместо пса, чучела, костра и холода — «пустышки»: они ничего не делают,
@@ -613,14 +585,14 @@ window.startGame = (T) => {
         if (b.r) { // круглая стена: ищем, где луч входит в круг
           const cx = o[0] - b.cx, cz = o[2] - b.cz, k = cx * d[0] + cz * d[2], q = k * k - cx * cx - cz * cz + b.r * b.r; if (q < 0) continue;
           t = -k - Math.sqrt(q); if (t < 0 || t > ATTACK_REACH) continue; const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
-          if (!best || t < best.t - .05) best = { t, n: [(x - b.cx) / b.r, 0, (z - b.cz) / b.r], box: b, p: [x, o[1], z] }; continue;
+          if (!best || t < best.t - .05) best = { t, n: [(x - b.cx) / b.r, 0, (z - b.cz) / b.r], box: b, p: [x, o[1], z], o, d }; continue;
         }
         for (const [k, lo, hi] of [[0, b.x0, b.x1], [2, b.z0, b.z1]]) if (abs(d[k]) > 1e-6) {
           const q = ((d[k] > 0 ? lo : hi) - o[k]) / d[k]; if (q > t) { t = q; n = [0, 0, 0]; n[k] = -Math.sign(d[k]); }
         }
         const x = o[0] + d[0] * t, z = o[2] + d[2] * t;
         if (t < 0 || t > ATTACK_REACH || !inside(b, x, z, .001)) continue;
-        if (!best || t < best.t - .05) best = { t, n, box: b, p: [x, o[1], z] };
+        if (!best || t < best.t - .05) best = { t, n, box: b, p: [x, o[1], z], o, d };
       }
     }
     // собака — не ящик: проверяем расстояние до неё и то, что она впереди
@@ -633,15 +605,16 @@ window.startGame = (T) => {
   function tryHit() {
     const best = findHit();
     if (!best) return;
-    const strong = attack.both || attack.spin, style = attack.style; strikes.burst(style, best.p, best.n, strong); if (style === 'leather') dust(best.p[0], best.p[1] - .1, best.p[2], strong ? 9 : 5, 1.2, '#efe2c8');
+    const strong = attack.both || attack.spin, style = attack.style, thing = best.foe || best.box === target.box ? null : hits.surface(best.p, best.o, best.d); if (thing?.best) { best.p = thing.best.p; best.n = thing.best.n; } // thing — что именно под когтями: дерево, железо, камень
+    strikes.burst(style, best.p, best.n, strong); if (style === 'leather') dust(best.p[0], best.p[1] - .1, best.p[2], strong ? 9 : 5, 1.2, '#efe2c8');
     if (best.foe || best.box === target.box) {
       const foe = best.foe || target, full = attack.both ? JUMP_DAMAGE : attack.spin ? COMBO_DAMAGE : DAMAGE, sneak = hide.left > 0, damage = Math.ceil(full * (HEROES[hero].power || 1) * (me.boost.power > 0 ? window.BOOST.power : 1) * bag.power(HEROES[hero].look) * (sneak ? HIDE_POWER : 1) / (attack.tired ? 2 : 1)); // без сил бьём вдвое слабее
       if (foe.hit(damage, [sin(me.yaw), cos(me.yaw)], attack.spin || sneak, sneak)) targetBar.number(damage, foe.chest, camera, strong || sneak);
       if (style === 'ember') ignite(foe);
       endHide(); // ударил — и его заметили
-      chipsFly(best.p, best.n, best.foe ? '#b98548' : '#e3c063'); shake = attack.both || attack.spin ? 1.5 : 1; return;
+      hits.fly(best.p, best.n, !best.foe ? 'hay' : best.foe.metal ? 'steel' : 'fur', null, strong); shake = attack.both || attack.spin ? 1.5 : 1; return;
     }
-    scratch(best.p, best.n, best.box, attack.paw === 'L' ? -1 : 1, style === 'ember'); chipsFly(best.p, best.n); shake = 1;
+    hits.scratch(thing, attack.paw === 'L' ? -1 : 1, style === 'ember'); hits.fly(best.p, best.n, thing.best?.kind || 'stone', thing.best?.color, strong); shake = 1;
   }
 
   /* ---------- герои: колёсиком переключаемся только на открытых ---------- */
@@ -829,6 +802,12 @@ window.startGame = (T) => {
     }
     return best;
   }
+  // ближайшая к камере точка кота: спина от хвоста до носа или поднятый хвост
+  let inCat = false; const nearAt = new T.Vector3(), nearTail = new T.Vector3();
+  function bodyNear(p) {
+    const k = HEROES[hero].size, a = sin(me.yaw), c = cos(me.yaw), t = clamp((p.x - me.x) * a + (p.z - me.z) * c, -.45 * k, .62 * k), up = clamp(p.y - me.y, .25 * k, (t > .25 ? .95 : .62) * k); nearAt.set(me.x + a * t, me.y + up, me.z + c * t);
+    nearTail.set(me.x - a * .55 * k, me.y + clamp(p.y - me.y, .5 * k, 1.3 * k), me.z - c * .55 * k); return p.distanceTo(nearTail) + .18 < p.distanceTo(nearAt) ? nearTail : nearAt;
+  }
   function moveCamera(dt) {
     if (!started) { // в меню камера смотрит на мордочку
       camera.position.set(me.x - 1.05, me.y + .85, me.z - 1.75); camera.lookAt(me.x + .55, me.y + .68, me.z); camera.fov = 45; camera.updateProjectionMatrix(); return;
@@ -847,7 +826,10 @@ window.startGame = (T) => {
     camera.position.y = max(camera.position.y, max(land(camera.position.x, camera.position.z), world.ground ? 0 : -99) + .22); // не проваливаемся под землю
     shake = max(0, shake - dt * 5); const q = shake * shake * .035;
     camera.position.x += (Math.random() - .5) * q; camera.position.y += (Math.random() - .5) * q;
-    camera.lookAt(o[0], o[1], o[2]);
+    // стена прижала камеру к коту: поднимаем её над спиной и смотрим вперёд поверх головы, чтобы не оказаться внутри кота
+    const tight = clamp((1.25 - s) / .8, 0, 1), up = tight ? min(tight, max(0, rayHit([camera.position.x, camera.position.y, camera.position.z], [0, 1, 0], 1.2, .1) - .05)) : 0; camera.position.y += up;
+    camera.lookAt(o[0] - d[0] * tight * 1.4, o[1] - .35 * tight, o[2] - d[2] * tight * 1.4);
+    bodyNear(camera.position); inCat = camera.position.distanceTo(nearAt) < (inCat ? .44 : .38) || camera.position.distanceTo(nearTail) < (inCat ? .3 : .24); // всё равно слишком близко: кота на миг не рисуем
     camera.fov = near(camera.fov, dash.left > 0 ? 76 : speed > 4.6 ? 64 : 55, dash.left > 0 ? 16 : 5, dt); camera.updateProjectionMatrix();
   }
 
@@ -868,11 +850,13 @@ window.startGame = (T) => {
   const sellers = world.rooms ? window.makeSellers(T, SUN, scene, world.rooms.rooms) : null;
   const purse = window.makePurse(); // кошелёк с искрами: purse.add(5) — получить, purse.add(-5) — потратить
   // жители и полиция
+  // победил — получил немного искр. С одного и того же жителя или пса — не чаще раза в пять минут
+  const paid = new Map(); function loot(n, foe) { const now = performance.now(); if (now - (paid.get(foe) ?? -1e9) < LOOT_WAIT * 1000) return; paid.set(foe, now); purse.add(n); targetBar.number(n, foe.chest, camera, true, 'coin'); }
   const town = world.rooms ? window.makeTown(world, { floorAt, close }) : null; if (town) town.under = floorAt;
-  const people = town ? window.makePeople(T, SUN, scene, { world, town, me, crime: (n, q) => { victim = q; wanted.crime(n); }, hour: () => world.sky.state.hour, sellersReady: () => sellers.ready }) : null;
+  const people = town ? window.makePeople(T, SUN, scene, { world, town, me, crime: (n, q) => { victim = q; wanted.crime(n); if (n === 3) loot(LOOT_FOLK, q); }, hour: () => world.sky.state.hour, sellersReady: () => sellers.ready }) : null;
   // видит ли пёс героя: летит ли луч от его глаз до кота, не задев стену
   const see = (a, b) => { const o = [a.x, a.y + 1, a.z], d = [b.x - a.x, b.y + .5 - o[1], b.z - a.z], l = hypot(...d) || 1; return rayHit(o, d.map(v => v / l), l, 0) > l - .4; };
-  const wanted = town ? window.makeWanted(T, SUN, scene, { world, town, people, me, see, toast, makeBar: name => window.makeHealthBar(T, name) }) : null;
+  const wanted = town ? window.makeWanted(T, SUN, scene, { world, town, people, me, see, toast, loot: q => loot(LOOT_DOG, q), makeBar: name => window.makeHealthBar(T, name) }) : null;
   let victim = null; const victimBar = town && window.makeHealthBar(T, 'Житель');
   // продавцов тоже нельзя обижать: силы они не теряют, но полицию вызовут
   const keepers = town ? sellers.list.map(q => ({ person: true, still: true, at: { x: 0, y: 0, z: 0, yaw: 0 }, chest: new T.Vector3(), get alive() { return !!q.room && !!q.body; }, circles() { return [[this.at.x, this.at.z, .34]]; }, hit() { q.body.hurt(1); wanted.crime(1); toast(`${q.who.name}: «Эй! Я зову полицию!»`); return false; }, scorch: () => false, sync() { if (q.body) { const p = q.body.group.position; Object.assign(this.at, { x: p.x, y: p.y, z: p.z }); this.chest.set(p.x, p.y + .7, p.z); } } })) : [];
@@ -880,7 +864,7 @@ window.startGame = (T) => {
   const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail, squad: story.has });
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
   /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */
-  const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, bag, purse, onJoin: bar, SUN });
+  const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, bag, purse, onJoin: bar, SUN, loot: q => loot(LOOT_THUG, q) });
   const crew = world.ship ? window.makeCrew(T, SUN, scene, { story }) : null; // команда пиратского корабля
   function startTalk() {
     quest.start(me); playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
@@ -889,12 +873,12 @@ window.startGame = (T) => {
   if (quest) quest.close = () => { const won = quest.over, q = quest.now, H = HEROES[q.hero]; quest.hide(); for (const el of document.querySelectorAll('.away')) el.classList.remove('away'); if (won) { H.cat.group.visible = cat === H.cat; dust(q.HIM.x, me.y + .3, q.HIM.z, 14, 1, H.dust); } resume(); };
   function sayFrame(dt) { // пока идёт разговор, игра стоит, но огонь горит, а коты дышат
     time += dt; world.sky.state.rush = 0; world.sky.tick(dt, time, renderer, camera.position); world.update?.(dt, time, me.x, me.y, me.z); fire.update(dt, time); cat.group.position.set(me.x, me.y, me.z); cat.group.rotation.set(0, me.yaw, 0, 'YXZ'); spot.visible = false;
-    cat.animate({ pose: { ...window.CAT_POSES.sit(), w: 1 }, speed: 0, vy: 0, ground: true, turn: 0, sun: .4, floor: () => 0, lookX: 0, lookY: .05 }, dt); quest.update(dt, me); quest.view(camera); crew?.update(dt, me, camera, true); renderer.render(scene, camera);
+    cat.detail(1); cat.animate({ pose: { ...window.CAT_POSES.sit(), w: 1 }, speed: 0, vy: 0, ground: true, turn: 0, sun: .4, floor: () => 0, lookX: 0, lookY: .05 }, dt); quest.update(dt, me); quest.view(camera); crew?.update(dt, me, camera, true); renderer.render(scene, camera);
   }
   function frame(dt) {
     const n = Math.ceil(dt / (1 / 90)); for (let i = 0; i < n; i++) physics(dt / n); moveWater(dt);
     moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
-    const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
+    cat.group.visible = !inCat; const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
     dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); gather();
     blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveIdle(dt);
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
@@ -905,6 +889,7 @@ window.startGame = (T) => {
     const look = wrap(camYaw + PI - me.yaw);
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
+    cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
     cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size, vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => (floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
@@ -922,14 +907,14 @@ window.startGame = (T) => {
   }
 
   // если компьютеру тяжело, делаем картинку чуть менее чёткой, зато игра идёт плавно
-  let last = 0, slow = 0;
+  let last = 0, slow = 0, quick = 0, ups = 3; // ups — сколько раз можно вернуться на ступеньку выше, чтобы качество не прыгало туда-сюда
   function loop(now) {
     const real = (now - last) / 1000, dt = min(.05, real); last = now;
-    if (!document.hidden && real < .5) { slow = real > 1 / 40 ? slow + real : max(0, slow - real * 2); if (slow > 1.5 && quality > .7) { quality *= .82; slow = 0; resize(); } }
+    if (!document.hidden && real < .5) { slow = real > 1 / 40 ? slow + real : max(0, slow - real * 2); quick = real < 1 / 55 ? quick + real : max(0, quick - real * 4); if (slow > 1.5 && level < STEPS.length - 1) { setLevel(level + 1); slow = quick = 0; } else if (quick > 20 && level && ups) { ups--; setLevel(level - 1); quick = 0; } }
     if (dt > 0 && !window.dcm.stop && !bag.open) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
     requestAnimationFrame(loop);
   }
-  window.dcm = { quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
+  window.dcm = { hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
   // первые кадры рисуем со всеми героями сразу, чтобы потом они переключались и исчезали без задержки
   frame(.016); for (const k of [.5, 0]) { HEROES[3].cat?.ghost(k); renderer.render(scene, camera); }
   // картинку с лампами и без ламп видеокарта готовит отдельно. Готовим обе заранее, чтобы вечером игра не дёрнулась

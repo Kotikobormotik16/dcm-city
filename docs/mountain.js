@@ -7,7 +7,7 @@ window.buildCamps = (T, K, { camps, climb, PEAK, ground, rnd, blocked, house }) 
   const { sin, cos, abs, hypot, PI, floor } = Math, { site, box, rbox, cyl, ball, tri, tiny } = K, { run, door } = window.makeShell(T, K);
   const LOG = ['#6b5440', '#7a614a'], SNOW = '#dfe6ec';
   // бревно-лавочка: на неё можно запрыгнуть
-  const log = (S, x, z, a) => S.put('wood', cyl(.2, .2, 1.7, 9), LOG[0], [x, .18, z], { r: [PI / 2, a, 0, 'YXZ'] }).round(x, 0, z, .42, .36);
+  const log = (S, x, z, a) => S.put('wood', cyl(.2, .2, 1.7, 9), LOG[0], [x, .18, z], { r: [PI / 2, a, 0, 'YXZ'] }).round(x, 0, z, .24, .36).round(x + Math.sin(a) * .6, 0, z + Math.cos(a) * .6, .24, .36).round(x - Math.sin(a) * .6, 0, z - Math.cos(a) * .6, .24, .36); // три круга в ряд: бревно твёрдое по всей длине
   const wood = (S, x, z) => { for (let j = 0; j < 3; j++) for (let i = 0; i < 5 - j; i++) S.put('wood', cyl(.1, .1, .8, 7), LOG[(i + j) % 2], [x - .42 + i * .21 + j * .105, .1 + j * .175, z], { r: [PI / 2, 0, 0] }); S.solid(x, 0, z, 1.1, .5, .8); };
   const KINDS = {
     // бревенчатый домик
@@ -53,7 +53,7 @@ window.buildCamps = (T, K, { camps, climb, PEAK, ground, rnd, blocked, house }) 
 window.buildCave = (T, scene, K, { CAVE, inside, vault, lid, noise, rnd, BOXES }) => {
   const { sin, cos, min, max, abs, hypot, PI } = Math, clamp = (x, a = 0, b = 1) => min(b, max(a, x)), mix = (a, b, t) => a + (b - a) * t;
   const map = K.MATS.plaster.map, uK = { value: 1 }; // uK — насколько светло внутри: глаза привыкают к темноте
-  const stone = side => { const m = new T.MeshBasicMaterial({ vertexColors: true, map, side }); m.onBeforeCompile = o => { o.uniforms.uK = uK; o.fragmentShader = 'uniform float uK;\n' + o.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= uK;'); }; return m; };
+  const stone = side => { const m = new T.MeshBasicMaterial({ vertexColors: true, map, side, name: 'rock' }); m.onBeforeCompile = o => { o.uniforms.uK = uK; o.fragmentShader = 'uniform float uK;\n' + o.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= uK;'); }; return m; };
   // «запечённый» свет: у входа светлее, в глубине темнее. Считаем один раз, поэтому игра не тормозит
   const light = (x, y, z, n) => { const u = CAVE.x - x, door = Math.exp(-max(0, u) / 9) * (.6 + .5 * max(0, n[0])); return .17 + .06 * max(0, n[0]) + .5 * door; };
   const tone = (x, y, z, n) => { const k = light(x, y, z, n) * (.7 + .6 * noise(x * .9 + y * .7, z * .9 - y * .5)), wet = noise(x * .3 + 50, z * .3 + y * .2), f = CAVE.fire, warm = .5 * Math.exp(-((x - f.x) ** 2 + (z - f.z) ** 2 + (y - f.y - .8) ** 2) / 42) * (.6 + .8 * noise(x * 1.3, z * 1.3 + y)); /* тёплый свет костра на стенах */ return [k * mix(.62, .5, wet) + warm, k * mix(.57, .5, wet) + warm * .5, k * mix(.52, .52, wet) + warm * .2]; };

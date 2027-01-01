@@ -74,6 +74,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 #pain { background: radial-gradient(ellipse at center, #b0150000 45%, #b01500cc); } #black { background: #05080c; }
 #ko { position: fixed; left: 0; right: 0; top: 30%; text-align: center; font-size: 44px; font-weight: 800; text-shadow: 0 3px 12px #000; pointer-events: none; } #ko[hidden] { display: none; }
 .dmg.big { font-size: 44px; color: #ffd84a; }
+.dmg.coin { color: #ff9a2e; text-shadow: 0 2px 0 #6a2400, 0 0 10px #ff6a00aa; animation-duration: 1.3s; }
 @keyframes pop { 0% { transform: translate(-50%,0) scale(.6); } 18% { transform: translate(-50%,-26px) scale(1.15); } 60% { opacity: 1; } 100% { transform: translate(-50%,-72px) scale(1); opacity: 0; } }
 #menu { z-index: 5; }
 .edge { stroke: #d3ecd2; stroke-width: 1.8; }
@@ -153,13 +154,13 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 // Подключаем three.js (он умеет рисовать 3D), а потом наши файлы по очереди
 (async () => {
   const go = document.querySelector('#go');
-  const VER = '?v=65f3006'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
+  const VER = '?v=9c642a4'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
   const load = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src + VER; s.onload = ok; s.onerror = () => bad(new Error('Не нашёлся файл ' + src)); document.head.append(s); });
   let T;
   try { T = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
   catch { go.textContent = 'Нет интернета. Включи его и нажми F5'; return; }
   try {
-    for (const f of ['sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'alley.js', 'ship.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'target.js', 'coinart.js', 'coins.js', 'goods.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'main.js']) await load(f);
+    for (const f of ['sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'alley.js', 'ship.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'target.js', 'marks.js', 'coinart.js', 'coins.js', 'goods.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'main.js']) await load(f);
     await new Promise(r => setTimeout(r, 30));
     window.startGame(T);
     go.disabled = false; go.textContent = 'Играть'; go.focus();

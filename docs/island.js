@@ -186,7 +186,7 @@ window.makeIsland = (T, SUN, clock) => {
   const landU = { uMask: { value: maskTex }, uDet: { value: detail }, uCave: { value: .3 }, uRoad: { value: ASPHALT.map(q => new T.Vector4((q[0] + q[2]) / 2, (q[1] + q[3]) / 2, (q[2] - q[0]) / 2, (q[3] - q[1]) / 2)) } };
   // Краску земли считает видеокарта для каждой точки экрана: по высоте, крутизне и по карте дорог
   const landMat = lid => {
-    const mat = new T.MeshLambertMaterial(); mat.customProgramCacheKey = () => 'land' + lid;
+    const mat = new T.MeshLambertMaterial(); mat.name = 'land'; mat.customProgramCacheKey = () => 'land' + lid;
     mat.onBeforeCompile = o => {
       Object.assign(o.uniforms, landU);
       o.vertexShader = 'varying vec3 vW; varying vec3 vGN;\n' + o.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vGN = normal;');
@@ -224,17 +224,22 @@ window.makeIsland = (T, SUN, clock) => {
     };
     return mat;
   };
+  const LANDS = [], landDetail = (x, z) => { for (const q of LANDS) { const l = max(abs(q.x - x), abs(q.z - z)), g = l < 36 + 60 ? q.near : q.far; if (q.o.geometry !== g) q.o.geometry = g; } };
   {
     const mat = landMat(false);
     // режем землю на 81 кусок: те, что за спиной у камеры, видеокарта не рисует
     const parts = 9, m = CELLS / parts, N = new Float32Array(H.length * 3);
     for (let j = 0; j < NV; j++) for (let i = 0; i < NV; i++) { const q = j * NV + i, h = (a, b) => H[clamp(b, 0, CELLS) * NV + clamp(a, 0, CELLS)], nx = h(i - 1, j) - h(i + 1, j), nz = h(i, j - 1) - h(i, j + 1), l = hypot(nx, 2 * CELL, nz); N.set([nx / l, 2 * CELL / l, nz / l], q * 3); }
     for (let b = 0; b < parts; b++) for (let a = 0; a < parts; a++) {
-      const P = [], Q = [], I = [];
+      const P = [], Q = [];
       for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const q = (b * m + j) * NV + a * m + i; P.push(at(a * m + i), H[q], at(b * m + j)); Q.push(N[q * 3], N[q * 3 + 1], N[q * 3 + 2]); }
-      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const q = j * (m + 1) + i; I.push(q, q + m + 1, q + 1, q + 1, q + m + 1, q + m + 2); }
-      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(Q, 3)); g.setIndex(I);
-      const o = new T.Mesh(g, mat); o.receiveShadow = true; scene.add(o);
+      // step — через сколько точек брать углы треугольников: вблизи 1, вдалеке 2. Там треугольников вчетверо меньше, а глазу разница не видна
+      const net = step => { const I = []; for (let j = 0; j < m; j += step) for (let i = 0; i < m; i += step) { const q = j * (m + 1) + i, r = q + step * (m + 1); I.push(q, r, q + step, q + step, r, r + step); } return I; };
+      // «юбка»: край куска загибается вниз, чтобы между подробным и простым куском не было щелей
+      const edge = []; for (let i = 0; i <= m; i++) edge.push([i, 0]); for (let j = 1; j <= m; j++) edge.push([m, j]); for (let i = m - 1; i >= 0; i--) edge.push([i, m]); for (let j = m - 1; j >= 0; j--) edge.push([0, j]);
+      const low = P.length / 3; for (const [i, j] of edge) { const q = (j * (m + 1) + i) * 3; P.push(P[q], P[q + 1] - 1.6, P[q + 2]); Q.push(Q[q], Q[q + 1], Q[q + 2]); } const skirt = []; for (let k = 0; k + 1 < edge.length; k++) { const a = edge[k][1] * (m + 1) + edge[k][0], b = edge[k + 1][1] * (m + 1) + edge[k + 1][0]; skirt.push(a, b, low + k, b, low + k + 1, low + k); }
+      const pos = new T.Float32BufferAttribute(P, 3), nor = new T.Float32BufferAttribute(Q, 3), shape = step => { const g = new T.BufferGeometry(); g.setAttribute('position', pos); g.setAttribute('normal', nor); g.setIndex([...net(step), ...skirt]); return g; };
+      const o = new T.Mesh(shape(1), mat); o.receiveShadow = true; o.renderOrder = 1; /* землю рисуем после домов: то, что они закрыли, красить не нужно */ scene.add(o); LANDS.push({ o, near: o.geometry, far: m % 2 ? o.geometry : shape(2), x: at(a * m + m / 2), z: at(b * m + m / 2) });
     }
     // второй слой: гора над пещерой
     const P = [], I = [], M = new Map(), put = q => { if (!M.has(q)) { M.set(q, P.length / 3); P.push(at(q % NV), TOP[q], at(floor(q / NV))); } return M.get(q); };
@@ -364,7 +369,7 @@ window.makeIsland = (T, SUN, clock) => {
     // игра зовёт это в начале каждого шага: ground должен знать, под сводом кот или на горе
     layer(y) { below = y < CAVE.y + 6; },
     update(dt, time, x, y, z) {
-      seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z);
+      seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z); landDetail(x, z);
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
       const u = CAVE.x - x, deep = below && u > 0 && u < 42 && onLid(x, z) && inside(x, z) < .5 ? ss(0, 9, u) : 0; dark += (deep - dark) * min(1, dt * 2.5);
       hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */
