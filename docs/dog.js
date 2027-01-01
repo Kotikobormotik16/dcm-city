@@ -3,12 +3,12 @@
 /* ---------- поведение ---------- */
 // На площадке пёс сторожит зону: zone, home (точки обхода) и solids (препятствия).
 // На острове всё то же самое ему рассказывает town (смотри wanted.js): разыскивают ли кота, где его видели, как пройти, где земля и стены.
-window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: ready = null, look: own = null }) => {
+window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: ready = null, look: own = null, health: HEALTH = 120 }) => {
   const { sin, cos, min, max, abs, hypot, exp, atan2, sign, PI } = Math;
   const clamp = (x, a, b) => min(b, max(a, x)), near = (a, b, k, dt) => a + (b - a) * (1 - exp(-k * dt)), wrap = a => a - 2 * PI * Math.round(a / (2 * PI));
 
   /* числа, которые можно менять */
-  const HEALTH = 120;       // здоровье собаки
+  // HEALTH — здоровье собаки: обычно 120, но можно передать другое число (health)
   const WALK = 1.3;         // спокойный шаг
   const CHASE = 4;          // погоня: быстрее бега Уголька (3.3), но медленнее ускорения (6.4)
   const BITE = 7;           // урон от укуса
@@ -49,9 +49,10 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
     // выйти на службу в точке x, z и уйти со службы
     place(x, z, yaw = 0) { on = true; base = town.floor(x, z, 999); hop = 0; Object.assign(at, { x, z, y: base, vx: 0, vz: 0, vy: 0, yaw }); hp = HEALTH; chill = 0; brag = 0; leapWait = 1; wait = 0; tricks.stop(); go('сторожит'); this.goal = null; this.trail = null; },
     off() { on = false; body.group.visible = false; },
-    get hp() { return hp; }, get full() { return HEALTH; }, get state() { return state; }, get alive() { return on && state !== 'лежит'; }, get warn() { return state === 'рычит'; }, get seek() { return state === 'ищет'; },
+    leave(path) { this.exit = path; tricks.stop(); go('уходит'); }, // проиграл и убегает по точкам path, а потом исчезает
+    get hp() { return hp; }, get full() { return HEALTH; }, get state() { return state; }, get alive() { return on && state !== 'лежит' && state !== 'уходит'; }, get warn() { return state === 'рычит'; }, get seek() { return state === 'ищет'; },
     hit(damage, d, strong, sneak) { // sneak — ударили из невидимости
-      if (state === 'лежит') return false;
+      if (!self.alive) return false;
       hp = max(0, hp - damage); quiet = 0; if (town) town.struck(self, hp === 0);
       body.hurt(sign(d[0] * cos(at.yaw) - d[1] * sin(at.yaw)) || 1);
       const push = strong ? 5 : 1.6; at.vx += d[0] * push; at.vz += d[1] * push;
@@ -61,7 +62,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
     },
     burn: 0, // сколько на псе огня
     scorch(damage) { // обжёгся: без толчка. Огонь растапливает на нём лёд
-      if (state === 'лежит') return false; hp = max(0, hp - damage); quiet = 0; chill = 0; if (hp === 0) go('лежит'); return true;
+      if (!self.alive) return false; hp = max(0, hp - damage); quiet = 0; chill = 0; if (hp === 0) { go('лежит'); town?.struck(self, true); } return true;
     },
     get chill() { return chill; }, get trick() { return tricks.name; },
     // cat: { x, y, z, circles, ko, hurt(урон, направление x, z, сила толчка), quake() — тряхнуть экран }
@@ -87,7 +88,9 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         else if (brag && hop === 0) { brag = 0; tricks.start(TRICK); wait = TRICK_TIME + .5; } // победил — хвастается
         else if (tricks.busy) wait -= dt;
         else if (!town && dist < 6 && !cat.ko && !cat.hidden) { face = to; rate = 5; }
-        else if (wait > 0) { wait -= dt; wag = .5; }
+        else if (town?.post) { // стоит на своём месте и ругается. post — где стоять и куда смотреть
+          const p = town.post(self), a = atan2(p.x - at.x, p.z - at.z), l = hypot(p.x - at.x, p.z - at.z); if (l > .35) { walk(a, min(2.4, .6 + l * 1.5) * clamp(1.3 - abs(wrap(a - at.yaw)), .1, 1)); face = a; rate = 6; } else { face = p.yaw; rate = 4; const q = (t + at.z * 1.7) % 2.1; jaw = q < .14 || (q > .28 && q < .42) ? .6 : .14; }
+        } else if (wait > 0) { wait -= dt; wag = .5; }
         else {
           const [px, pz] = town ? town.beat(self) : home[point], a = atan2(px - at.x, pz - at.z);
           if (hypot(px - at.x, pz - at.z) < (town ? .7 : .3)) { if (town) self.goal = null; else point = (point + 1) % home.length; if (!town || Math.random() < .3) wait = 1.5 + Math.random() * 2; if (Math.random() < (town ? .12 : .6)) { tricks.start(TRICK); wait = TRICK_TIME + .5; } } else { walk(a, WALK); face = a; rate = 4; }
@@ -132,7 +135,9 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         if (t > .3 && visible) walk(to + PI - circle * 1.1, 1.2);
         if (t > wait || brag) { go(visible ? 'гонится' : calm()); goX = seenX; goZ = seenZ; }
       } else if (state === 'оглушена') { grip = 5; jaw = .2; if (t > stun) go(visible ? 'гонится' : 'сторожит'); }
-      else if (state === 'лежит') { grip = 5; if (t > (town ? 16 : LIE_TIME) && dist > 1.8) { hp = HEALTH; leapWait = 2; go(visible ? 'гонится' : 'сторожит'); } }
+      else if (state === 'лежит') { grip = 5; if (t > (town ? town.lie ?? 16 : LIE_TIME) && dist > 1.8) { hp = HEALTH; leapWait = 2; go(visible ? 'гонится' : 'сторожит'); } }
+
+      else if (state === 'уходит') { const p = this.exit[0]; if (!p) { this.off(); return; } const a = atan2(p[0] - at.x, p[1] - at.z); if (hypot(p[0] - at.x, p[1] - at.z) < .8) this.exit.shift(); walk(a, 6.5 * clamp(1.3 - abs(wrap(a - at.yaw)), .15, 1)); face = a; rate = 8; }
 
       /* движение */
       if (grip) { at.vx = near(at.vx, wx, grip, dt); at.vz = near(at.vz, wz, grip, dt); }

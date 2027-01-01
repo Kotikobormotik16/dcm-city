@@ -340,7 +340,7 @@ window.buildTown = (T, K, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, 
     S.sign('МОЙ ДОМ', dx, 2.86, 3.15, 1.9);
     const M = [dx - side * 1.7, 4.1]; S.box('wood', '#6b5844', M[0], 0, M[1], .1, .8, .1).put('steel', box(.36, .26, .5), '#c9962e', [M[0], .92, M[1]]).put('steel', cyl(.18, .18, .5, 14), '#c9962e', [M[0], 1.05, M[1]], { r: [PI / 2, 0, 0] }).put('plain', box(.24, .03, .012), '#2b2520', [M[0], .98, M[1] + .252]).put('plain', box(.03, .24, .03), '#b23a2c', [M[0] + .2, 1.12, M[1]]).put('plain', box(.03, .1, .14), '#b23a2c', [M[0] + .2, 1.22, M[1] + .06]).solid(M[0], 0, M[1], .36, 1.2, .5); // почтовый ящик
   };
-  const yard = (x, z, side, z0) => { const f = -side, fz = z0 + side * 5.4, bz = z + side * 7.2; for (const s of [-1, 1]) fence(x + s * 4.9, fz, 6.6, false); for (const s of [-1, 1]) fence(x + s * 8.2, (fz + bz) / 2, abs(bz - fz), true); }; // забор, калитка напротив двери
+  const yard = (x, z, side, z0) => { const f = -side, fz = z0 + side * 5.4, bz = z + side * (hypot(x - 30.6, z - 165) < 1 ? 4.85 : 7.2); /* у домика за закоулком двор короче: дальше стена */ for (const s of [-1, 1]) fence(x + s * 4.9, fz, 6.6, false); for (const s of [-1, 1]) fence(x + s * 8.2, (fz + bz) / 2, abs(bz - fz), true); }; // забор, калитка напротив двери
   const X = STREETS.x, Z = STREETS.z, onPlaza = (x, z) => abs(x) < 43 && z > Z[1] && z < Z[2];
   for (const z0 of Z) for (const side of [-1, 1]) for (let b = 0; b < X.length - 1; b++) for (const off of [13.4, 30.6]) {
     const x = X[b] + off, z = z0 + side * 11, turn = side < 0 ? 0 : 2; if (onPlaza(x, z)) continue;

@@ -381,7 +381,7 @@ window.startGame = (T) => {
   const lookAround = () => {
     const free = playing && me.ko <= 0; beside = free && sellers ? sellers.near(me) : null; door = free && !home?.carry && mail ? mail.near(me, beside) : null; thing = free && !beside && home ? home.near(me) : null; let text = '';
     if (home?.carry && playing) text = home.carry.no ? `<b class="no">${home.carry.no}</b><kbd>Правая кнопка</kbd>в рюкзак` : '<kbd>Левая кнопка</kbd>поставить<kbd>Колёсико</kbd>повернуть<kbd>Правая кнопка</kbd>в рюкзак';
-    else if (door) text = `<kbd>F</kbd>${door.who}: отдать посылку`; else if (beside) text = `<kbd>F</kbd>${beside.who.name}: поговорить`; else if (free && quest?.near(me)) text = '<kbd>F</kbd>Незнакомка: поговорить'; else if (thing) text = `<kbd>F</kbd>${window.ITEMS[thing.kind].name}: взять`;
+    else if (door) text = `<kbd>F</kbd>${door.who}: отдать посылку`; else if (beside) text = `<kbd>F</kbd>${beside.who.name}: поговорить`; else if (free && quest?.near(me)) text = `<kbd>F</kbd>${quest.near(me).who}: поговорить`; else if (thing) text = `<kbd>F</kbd>${window.ITEMS[thing.kind].name}: взять`;
     if (text !== hint) { hint = text; if (text) $('#hint').innerHTML = text; } $('#hint').hidden = !text;
   };
   /* ---------- свой дом: ставим, двигаем и убираем вещи ---------- */
@@ -876,16 +876,16 @@ window.startGame = (T) => {
   let victim = null; const victimBar = town && window.makeHealthBar(T, 'Житель');
   // продавцов тоже нельзя обижать: силы они не теряют, но полицию вызовут
   const keepers = town ? sellers.list.map(q => ({ person: true, still: true, at: { x: 0, y: 0, z: 0, yaw: 0 }, chest: new T.Vector3(), get alive() { return !!q.room && !!q.body; }, circles() { return [[this.at.x, this.at.z, .34]]; }, hit() { q.body.hurt(1); wanted.crime(1); toast(`${q.who.name}: «Эй! Я зову полицию!»`); return false; }, scorch: () => false, sync() { if (q.body) { const p = q.body.group.position; Object.assign(this.at, { x: p.x, y: p.y, z: p.z }); this.chest.set(p.x, p.y + .7, p.z); } } })) : [];
-  function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...wanted.list, ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
+  function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...wanted.list, ...(quest?.mob || []), ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
   const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail, squad: story.has });
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
-  /* ---------- квест: разговор с Пургой у костра ---------- */
-  const quest = YARD ? null : window.makeQuest(T, scene, { world, story, purga: HEROES[1], name: HEROES[0].name, purse, onJoin: bar });
+  /* ---------- квесты: Пурга в пещере и Алекс в закоулке ---------- */
+  const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, purse, onJoin: bar, SUN });
   function startTalk() {
-    playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
+    quest.start(me); playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
     const p = quest.YOU; Object.assign(me, { x: p.x, z: p.z, y: floorAt(p.x, p.z, me.y + .5), yaw: p.yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true }); if (document.pointerLockElement) document.exitPointerLock(); quest.talk();
   }
-  if (quest) quest.close = () => { const won = quest.over; quest.hide(); for (const el of document.querySelectorAll('.away')) el.classList.remove('away'); if (won) { HEROES[1].cat.group.visible = cat === HEROES[1].cat; dust(quest.HER.x, me.y + .3, quest.HER.z, 14, 1, HEROES[1].dust); } resume(); };
+  if (quest) quest.close = () => { const won = quest.over, q = quest.now, H = HEROES[q.hero]; quest.hide(); for (const el of document.querySelectorAll('.away')) el.classList.remove('away'); if (won) { H.cat.group.visible = cat === H.cat; dust(q.HIM.x, me.y + .3, q.HIM.z, 14, 1, H.dust); } resume(); };
   function sayFrame(dt) { // пока идёт разговор, игра стоит, но огонь горит, а коты дышат
     time += dt; world.sky.state.rush = 0; world.sky.tick(dt, time, renderer, camera.position); world.update?.(dt, time, me.x, me.y, me.z); fire.update(dt, time); cat.group.position.set(me.x, me.y, me.z); cat.group.rotation.set(0, me.yaw, 0, 'YXZ'); spot.visible = false;
     cat.animate({ pose: { ...window.CAT_POSES.sit(), w: 1 }, speed: 0, vy: 0, ground: true, turn: 0, sun: .4, floor: () => 0, lookX: 0, lookY: .05 }, dt); quest.update(dt, me); quest.view(camera); renderer.render(scene, camera);
@@ -894,7 +894,7 @@ window.startGame = (T) => {
     const n = Math.ceil(dt / (1 / 90)); for (let i = 0; i < n; i++) physics(dt / n); moveWater(dt);
     moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
     const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
-    dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } gather();
+    dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); gather();
     blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveIdle(dt);
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
     const size = HEROES[hero].size;

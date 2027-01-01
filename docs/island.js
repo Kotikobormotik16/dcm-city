@@ -151,13 +151,16 @@ window.makeIsland = (T, SUN, clock) => {
   const kit = window.makeKit(T, scene, BOXES, ground, rnd);
   const life = window.buildTown(T, kit, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, ground, coast, rnd, blocked, house });
   const camp = window.buildCamps(T, kit, { camps, climb: TRAIL, PEAK, ground, rnd, blocked, house });
-  kit.finish(); for (const o of life.list) scene.add(o); scene.add(camp.flag);
+  const ALLEY = window.ALLEY, alley = window.buildAlley(T, kit); // тёмный закоулок за «Рыбным пиром»
+  kit.finish(); for (const o of [...life.list, ...alley.list]) scene.add(o); scene.add(camp.flag);
   for (const [x, z, s] of [[2.2, 5.4, 1.5], [3.4, -5, 1.2], [1, -5.8, 1.7], [4.6, 6.6, .7], [5.2, -5.6, .6]]) boulders.push([CAVE.x + x, CAVE.z + z, s]);
   blocked.push([CAVE.x + 4, CAVE.z, 9], [CAVE.x - 8, CAVE.z, 12]);
   const cave = window.buildCave(T, scene, kit, { CAVE, inside, vault, lid: (x, z) => { const u = (x + HALF) / CELL, v = (z + HALF) / CELL, i = floor(u), j = floor(v), a = u - i, b = v - j, q = j * NV + i; return mix(mix(TOP[q], TOP[q + 1], a), mix(TOP[q + NV], TOP[q + NV + 1], a), b); }, noise, rnd, BOXES });
 
   const maskTex = new T.CanvasTexture(paint); maskTex.flipY = false; maskTex.anisotropy = 4;
   const maskData = pg.getImageData(0, 0, MASK, MASK).data;
+  // пол закоулка красим уже после этого: деревья смотрят в maskData, и весь остальной лес остаётся на своих местах
+  pg.fillStyle = 'rgba(255,0,0,.8)'; pg.fillRect(X(20), X(152), px(18.6), px(7.9)); pg.fillRect(X(4.5), X(155.9), px(15.5), px(2.3)); for (const [x, z, r] of [[24, 158, 1], [29.5, 156.5, 1.3], [35.5, 154.4, 1.1], [33, 158.6, .9], [12, 157, .8]]) disc('0,255,0', x, z, r);
   const mask = (x, z) => { const q = (clamp(floor(X(z)), 0, MASK - 1) * MASK + clamp(floor(X(x)), 0, MASK - 1)) * 4; return [maskData[q] / 255, maskData[q + 1] / 255, maskData[q + 2] / 255]; };
 
   /* ---------- мелкий узор земли: травинки, камешки, булыжники и песок в одной картинке ---------- */
@@ -271,7 +274,7 @@ window.makeIsland = (T, SUN, clock) => {
   const PLACES = { pine: [], leaf: [], birch: [], rock: [] }, plants = window.makePlants(T, scene, { rnd, noise, SIZE });
   const free = (x, z, r) => { const w = mask(x, z); return w[0] + w[1] + w[2] < .05 && ![[r, 0], [-r, 0], [0, r], [0, -r]].some(([a, b]) => { const q = mask(x + a, z + b); return q[0] + q[1] + q[2] > .3; }) && !blocked.some(b => hypot(b[0] - x, b[1] - z) < b[2] + r); };
   const round = (x, y, z, r, h) => BOXES.push({ x0: x - r, x1: x + r, y0: y, y1: y + h, z0: z - r, z1: z + r, cx: x, cz: z, r });
-  const plant = (kind, x, z, s, color) => { const y = ground(x, z); PLACES[kind].push([x, y - (kind === 'rock' ? s * .25 : .12), z, s, rnd() * 7, color]); blocked.push([x, z, kind === 'rock' ? s : 1.5 * s]); if (kind === 'rock') { round(x, y - 1, z, s * .86, 1 + s * .3); round(x, y - 1, z, s * .5, 1 + s * .47); } else round(x, y - .5, z, .24 * s, 3.2 * s); };
+  const plant = (kind, x, z, s, color) => { if (ALLEY.has(x, z, .6)) { rnd(); blocked.push([x, z, 1.5 * s]); return; } /* в закоулке деревья не растут */ const y = ground(x, z); PLACES[kind].push([x, y - (kind === 'rock' ? s * .25 : .12), z, s, rnd() * 7, color]); blocked.push([x, z, kind === 'rock' ? s : 1.5 * s]); if (kind === 'rock') { round(x, y - 1, z, s * .86, 1 + s * .3); round(x, y - 1, z, s * .5, 1 + s * .47); } else round(x, y - .5, z, .24 * s, 3.2 * s); };
   for (let i = 0; i < 17000; i++) {
     const x = (rnd() - .5) * SIZE, z = (rnd() - .5) * SIZE, y = ground(x, z), [gx, gz] = slope(x, z), steep = hypot(gx, gz), grove = noise(x * .03 + 40, z * .03);
     if (y < 2.3) continue;
@@ -341,11 +344,11 @@ window.makeIsland = (T, SUN, clock) => {
     return chart;
   }, chart = drawChart(224);
   // как называется место, где стоит кот
-  const place = (x, z) => rooms.here() ? rooms.here().name : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга';
+  const place = (x, z) => rooms.here() ? rooms.here().name : ALLEY.has(x, z) ? 'Тёмный закоулок' : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга';
   // мороз: начинается там, где лежит снег, и к вершине крепчает. В пещере ветра нет, поэтому там не мёрзнут
   const chill = (x, y, z) => rooms.here() || y < 30 || y - ground(x, z) > 12 || (below && x < CAVE.x - 1 && onLid(x, z)) ? 0 : ss(30, 36, y) * mix(.2, .36, ss(40, 95, y));
   let dark = 0, storm = 0; const lamps = window.makeLamps(T, scene); lamps.street(kit.lights);
-  const rooms = window.makeRooms(T, scene, kit, { lamps, add: list => { for (const b of list) spots(b, c => c.push(b)); }, remove: list => { for (const b of list) spots(b, c => { const i = c.indexOf(b); if (i >= 0) c.splice(i, 1); }); } }); let indoor = 0; const WARM = new T.Color(.8, .66, .5);
+  const rooms = window.makeRooms(T, scene, kit, { lamps, add: list => { for (const b of list) spots(b, c => c.push(b)); }, remove: list => { for (const b of list) spots(b, c => { const i = c.indexOf(b); if (i >= 0) c.splice(i, 1); }); } }); for (const l of alley.lamps) lamps.add(l); let indoor = 0, gloom = 0; const WARM = new T.Color(.8, .66, .5);
 
   // вода: фонтан, пруд и берег океана. water(x, z, y) — на какой высоте здесь вода (−99 — воды нет)
   const drops = window.makeDrops(T, scene), fount = window.makeFountain(T, scene, kit.places.fountain, drops);
@@ -363,7 +366,9 @@ window.makeIsland = (T, SUN, clock) => {
       seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z);
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
       const u = CAVE.x - x, deep = below && u > 0 && u < 42 && onLid(x, z) && inside(x, z) < .5 ? ss(0, 9, u) : 0; dark += (deep - dark) * min(1, dt * 2.5);
-      hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */ lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
+      hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */
+      gloom += ((rooms.here() ? 0 : alley.gloom(x, y, z)) - gloom) * min(1, dt * 3); alley.update(dt, x, z); if (gloom > .01) { const k = 1 - .5 * gloom; hemi.intensity *= k; scene.environmentIntensity *= k; sun.intensity *= 1 - .72 * gloom; LG.sky.value.multiplyScalar(k); LG.sun.value.multiplyScalar(1 - .72 * gloom); } // между домами мрачно даже днём
+      lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
       storm += (min(1, chill(x, y, z) * 2.6) - storm) * min(1, dt); scene.fog.near = mix(FOG[0], 30, storm); scene.fog.far = mix(FOG[1], 330, storm); seaU.uFar.value.set(scene.fog.near, scene.fog.far); // в метель видно хуже
     },
   };
