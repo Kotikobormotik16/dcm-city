@@ -30,7 +30,7 @@
       ['arena', 'f', 0, 3.4, 2.9], ['arena', 'b', 0, 2, 2.1], ['secret', 'f', 0, 2, 2.1],
     ],
     // двери: [имя, x, z, ширина, высота, стоит поперёк x или z]. Какая когда открывается — в makeLab
-    DOORS: [['east', 9.2, 0, 2.2, 2.3, 'z'], ['code', 0, -9.2, 3.4, 2.9, 'x'], ['arena', 0, -16.8, 3.4, 2.9, 'x'], ['cold', 33, -8.2, 2.2, 2.3, 'x']],
+    DOORS: [['east', 9.2, 0, 2.2, 2.3, 'z'], ['code', 0, -9.2, 3.4, 2.9, 'x'], ['arena', 0, -16.8, 3.4, 2.9, 'x'], ['cold', 33, -8.2, 2.2, 2.3, 'x'], ['secret', 0, -57.2, 2, 2.1, 'x']],
     room(x, z) { const a = x - X, b = z - Z; for (const k in this.ROOMS) { const [x0, x1, z0, z1] = this.ROOMS[k].box; if (a > x0 - .25 && a < x1 + .25 && b > z0 - .25 && b < z1 + .25) return k; } return null; },
   };
 }
@@ -110,7 +110,7 @@ window.buildLab = (T, K, state) => {
   // последний коридор
   lamp(0, -13, 3.4, { power: 16, wait: false, color: '#ff4a36', broken: true, turn: 1 }); claws(-2.49, 1.2, -12, [1, 0]); claws(2.49, 1.5, -14, [-1, 0]);
   // логово: большая круглая площадка для битвы, колонны можно использовать как укрытие
-  { for (const [x, z] of [[-10, -27], [10, -27], [-10, -47], [10, -47]]) { lamps.push({ x: A.x + x, y: A.y + 5.6, z: A.z + z, color: '#ffb080', power: 46, far: 22, wait: false, arena: true, seat: [x, 8.9, z, 2.4, 2.4], seed: x * 3 + z }); S.put('steel', box(2.7, .12, 2.7), '#3c4241', [x, 8.96, z], { ao: false }); } lamps.push({ x: A.x, y: A.y + 4.5, z: A.z - 37, color: '#ff6a4a', power: 30, far: 24, wait: false, arena: true, seed: 1 });
+  { for (const [x, z] of [[-10, -27], [10, -27], [-10, -47], [10, -47]]) { lamps.push({ x: A.x + x, y: A.y + 5.6, z: A.z + z, color: '#ffc49a', power: 120, far: 30, wait: false, arena: true, seat: [x, 8.9, z, 2.4, 2.4], seed: x * 3 + z }); S.put('steel', box(2.7, .12, 2.7), '#3c4241', [x, 8.96, z], { ao: false }); } lamps.push({ x: A.x, y: A.y + 4.5, z: A.z - 37, color: '#ff8a62', power: 70, far: 32, wait: false, arena: true, seed: 1 });
     for (const [x, z] of [[-9, -28], [9, -28], [-9, -46], [9, -46], [-14.5, -37], [14.5, -37]]) { S.put('labwall', cyl(.8, .95, 9, 14), '#6f6866', [x, 4.5, z], { span: 3 }).put('steel', cyl(1.02, 1.1, .5, 14), '#3c4241', [x, .25, z]).round(x, 0, z, .95, 9); }
     for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI; S.put('plain', box(1.9, .012, .16), i % 2 ? '#8a6a24' : '#1e1c1a', [sin(a) * 12.5, .008, -37 + cos(a) * 12.5], { r: [0, a, 0], ao: false }); }
     for (const [x, z] of [[-18.6, -19], [18.6, -19], [-18.6, -55], [18.6, -55]]) tank(x, z, '#ff7a4a', .9); for (const [x, z, t] of [[-19.6, -30, 1], [-19.6, -44, 1], [19.6, -30, 3], [19.6, -44, 3]]) rig(x, z, t, 2.2, 2.6); for (const s of [-1, 1]) { for (const z of [-24, -50]) { crate(s * 18.9, z, 1.2); crate(s * 18.9, z + 1.1, .8); } pipe([[s * 19.6, 7.6, -17.4], [s * 19.6, 7.6, -37], [s * 19.6, 7.6, -56.6]], .24); pipe([[s * 19.4, 6.6, -17.4], [s * 19.4, 6.6, -37], [s * 19.4, 6.6, -56.6]], .14, '#6e4a3a'); }

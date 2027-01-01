@@ -2,8 +2,8 @@
 // 1) провода в щитовой включают ток; 2) лазеры пропускают только невидимку; 3) треснувшую стену ломает взрыв;
 // 4) в морозильнике не мёрзнет только тёплая шуба; 5) код от двери собирают из четырёх цифр, спрятанных в разных комнатах.
 // ctx: A — план комнат, K — строительный набор, group — куда складывать детали, state и save — что уже сделано, put — добавить стену, close — стены рядом, doors — двери, env() — связь с main.js
-window.makeLabQuest = (T, ctx) => {
-  const { A, K, group, state, save, put, close, doors, env } = ctx, { sin, cos, min, max, abs, hypot, floor, atan2, exp, PI, random } = Math;
+window.makeLabQuest = (T, scene, ctx) => {
+  const { A, K, group, state, save, put, close, doors, env, travel, leave } = ctx, { sin, cos, min, max, abs, hypot, floor, atan2, exp, PI, random } = Math;
   const near = (a, b, k, dt) => a + (b - a) * (1 - exp(-k * dt)), wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), M = new T.Matrix4(), C = new T.Color(), box = document.querySelector('#puzzle');
   if (!Array.isArray(state.digits) || state.digits.length !== 4) { state.digits = Array.from({ length: 4 }, () => floor(random() * 10)); save(); } state.bots ??= [];
   const local = me => [me.x - A.x, me.z - A.z], texture = (w, h, f) => { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 4; return t; };
@@ -21,7 +21,7 @@ window.makeLabQuest = (T, ctx) => {
   const icon = k => { const c = document.createElement('canvas'); c.width = c.height = 80; const g = c.getContext('2d'); g.fillStyle = '#ffd27a'; sign(g, k, 40, 40, 1); return c.toDataURL(); };
 
   /* ---------- окошко головоломки ---------- */
-  let game = null; const open = g => { game = g; box.hidden = false; env().freeze(true); g.draw(); }, shut = () => { if (!game) return; game = null; box.hidden = true; box.innerHTML = ''; env().freeze(false); };
+  let game = null; const open = g => { game = g; box.hidden = false; env().freeze(true); g.draw(); }, shut = () => { if (!game) return; game = null; box.hidden = true; box.innerHTML = ''; page.hidden = true; page.innerHTML = ''; env().freeze(false); };
   box.addEventListener('click', e => { const b = e.target.closest('button'); if (b && game) game.press(b.dataset.n); });
 
   // провода: кусочки поворачиваются, ток должен дойти слева направо. Стороны кусочка — биты: 1 вверх, 2 вправо, 4 вниз, 8 влево
@@ -93,7 +93,7 @@ window.makeLabQuest = (T, ctx) => {
 
   /* ---------- робосторожи: сердитые пылесосы с ушами ---------- */
   // from и to — между чем ездит, size — размер, hp — сила, power — появится только, когда включат ток
-  const BOTS = [{ from: [-20.6, 8.2], to: [-20.6, 19.4] }, { from: [-26.3, 8], to: [-26.3, 18.6] }, { from: [-5.6, -1.4], to: [5.8, -1.4], power: true }, { from: [30.6, -5], to: [30.6, 4.6] }, { from: [33, -5.6], to: [37.2, -5.2], size: 1.45, hp: 90 }], bots = [], bars = [0, 1].map(() => window.makeHealthBar(T, 'Робосторож')), BITE = 12, nowhere = new T.Vector3(0, -999, 0);
+  const BOTS = [{ from: [-20.6, 8.2], to: [-20.6, 19.4] }, { from: [-26.3, 8], to: [-26.3, 18.6] }, { from: [-5.6, -1.4], to: [5.8, -1.4], power: true }, { from: [30.6, -5], to: [30.6, 4.6] }, { from: [33, -5.6], to: [37.2, -5.2], size: 1.45, hp: 90 }, { from: [-15, -23], to: [-15, -32], extra: true }, { from: [15, -23], to: [15, -32], extra: true }], bots = [], bars = [0, 1].map(() => window.makeHealthBar(T, 'Робосторож')), BITE = 12, nowhere = new T.Vector3(0, -999, 0);
   const geo = {}, mats = {}; function shapes() {
     if (geo.disc) return; const L = (c, o) => new T.MeshLambertMaterial({ color: c, ...o }); Object.assign(mats, { shell: L('#5b6663'), dark: L('#22292a'), red: L('#8a2f26'), brush: L('#b59a52') });
     geo.disc = new T.LatheGeometry([[0, .07], [.4, .07], [.44, .12], [.44, .24], [.4, .31], [.3, .36], [0, .38]].map(p => new T.Vector2(...p)), 28); geo.rim = new T.TorusGeometry(.44, .03, 8, 30).rotateX(PI / 2); geo.lid = new T.CylinderGeometry(.16, .19, .07, 20); geo.ear = new T.ConeGeometry(.075, .2, 4); geo.eye = new T.BoxGeometry(.13, .045, .03); geo.brush = new T.BoxGeometry(.3, .012, .02); geo.rod = new T.CylinderGeometry(.008, .012, .36, 6).translate(0, .18, 0); geo.tip = new T.SphereGeometry(.028, 10, 8);
@@ -101,13 +101,14 @@ window.makeLabQuest = (T, ctx) => {
   function bot(q, n) {
     shapes(); const g = new T.Group(), in_ = new T.Group(), size = q.size || 1, full = q.hp || 45, part = (G, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(G, m); o.position.set(x, y, z); in_.add(o); return o; }; g.add(in_); g.scale.setScalar(size); g.userData.skip = true; group.add(g); const glow = new T.MeshBasicMaterial({ color: '#ff3a2a', toneMapped: false });
     part(geo.disc, mats.shell); part(geo.rim, size > 1 ? mats.red : mats.dark, 0, .18); part(geo.lid, mats.dark, 0, .4, -.06); for (const s of [-1, 1]) { const e = part(geo.ear, mats.shell, s * .2, .42, .02); e.rotation.z = -s * .25; const y = part(geo.eye, glow, s * .13, .265, .415); y.rotation.set(-.15, s * .3, s * .32); } const brush = [-1, 1].map(s => part(geo.brush, mats.brush, s * .26, .03, .34)), tail = part(geo.rod, mats.dark, 0, .36, -.26); tail.rotation.x = -.5; const tip = new T.Mesh(geo.tip, glow); tip.position.y = .37; tail.add(tip);
-    const at = { x: A.x + q.from[0], y: A.y, z: A.z + q.from[1], yaw: 0, vx: 0, vz: 0 }, chest = new T.Vector3(), top = new T.Vector3(), broken = !!state.bots[n];
+    const at = { x: A.x + q.from[0], y: A.y, z: A.z + q.from[1], yaw: 0, vx: 0, vz: 0 }, chest = new T.Vector3(), top = new T.Vector3(), broken = !q.extra && !!state.bots[n]; let called = false; // extra — помощники Клыка: появляются, только когда он их позовёт
     const b = {
       at, chest, top, metal: true, state: broken ? 'сломан' : 'ездит', t: 0, hp: broken ? 0 : full, full, goal: 1, spin: 0, stuck: 0, g, hitYet: false, seen: 0, burn: 0,
-      get on() { return !q.power || state.power; }, get alive() { return b.on && b.hp > 0; }, circles: () => [[at.x, at.z, .44 * size]],
+      extra: !!q.extra, get on() { return q.extra ? called : !q.power || state.power; },
+      wake() { called = true; b.hp = full; Object.assign(at, { x: A.x + q.from[0], z: A.z + q.from[1], vx: 0, vz: 0 }); b.go('едет'); env().dust(at.x, at.y + .3, at.z, 8, 1, '#8d8478'); }, sleep() { called = false; b.hp = full; b.go('ездит'); }, get alive() { return b.on && b.hp > 0; }, circles: () => [[at.x, at.z, .44 * size]],
       hit(damage, d, strong) { if (!b.alive) return false; b.hp = max(0, b.hp - damage); at.vx += d[0] * (strong ? 7 : 4) / size; at.vz += d[1] * (strong ? 7 : 4) / size; if (b.state === 'ездит') b.go('едет'); if (!b.hp) b.off(); return true; },
       scorch(k) { if (!b.alive) return false; b.hp = max(0, b.hp - k); if (!b.hp) b.off(); return true; },
-      go(s) { b.state = s; b.t = 0; }, off() { b.go('сломан'); state.bots[n] = 1; save(); env().loot(3, b); for (let i = 0; i < 3; i++) env().fly([at.x, at.y + .4, at.z], [0, 1, 0], 'steel', null, true); env().dust(at.x, at.y + .4, at.z, 8, .9, '#3a3d3c'); env().shake(.9); },
+      go(s) { b.state = s; b.t = 0; }, off(quiet) { if (!b.on || b.state === 'сломан') return; b.hp = 0; b.go('сломан'); if (!q.extra) { state.bots[n] = 1; save(); } if (quiet) return; env().loot(3, b); for (let i = 0; i < 3; i++) env().fly([at.x, at.y + .4, at.z], [0, 1, 0], 'steel', null, true); env().dust(at.x, at.y + .4, at.z, 8, .9, '#3a3d3c'); env().shake(.9); },
       update(dt, time, prey) {
         g.visible = b.on; if (!b.on) return; b.t += dt; const dx = prey.x - at.x, dz = prey.z - at.z, l = hypot(dx, dz) || 1e-6, to = atan2(dx, dz), sees = b.alive && !prey.ko && !prey.hidden && l < 10 && abs(prey.y - at.y) < 1.6 && (b.state !== 'ездит' || l < 3 || abs(wrap(to - at.yaw)) < 1.3) && env().see({ x: at.x, y: at.y - .5, z: at.z }, prey); let want = null, v = 0;
         if (b.state === 'ездит') { const p = b.goal ? q.to : q.from, px = A.x + p[0] - at.x, pz = A.z + p[1] - at.z; want = atan2(px, pz); v = 1.5; if (hypot(px, pz) < .5 || b.stuck > 1.2) { b.goal ^= 1; b.stuck = 0; } if (sees) { b.seen += dt; if (b.seen > .25) b.go('едет'); } else b.seen = 0; }
@@ -124,11 +125,24 @@ window.makeLabQuest = (T, ctx) => {
     }; return b;
   }
 
+  /* ---------- окно разговора ---------- */
+  // tree — шаги разговора: { who, p — что говорит, a — ответы [текст, следующий шаг] }. Шаг end — конец, тогда вызываем done
+  const page = document.querySelector('#talk'); page.addEventListener('click', e => { const b = e.target.closest('button'); if (b && game?.live) game.press(b.dataset.to); });
+  function talk(tree, done) {
+    let who = '', step = 'start'; const G = { live: true, get step() { return step; },
+      draw() { const q = tree[step]; who = q.who || who; page.hidden = false; page.innerHTML = `<section><h2>${who}</h2><p>${q.p}</p><div>${q.a.map(([text, to]) => `<button type="button" data-to="${to}">${text}</button>`).join('')}</div></section>`; page.querySelector('button').focus(); },
+      press(to) { if (to === 'end') { shut(); done(); } else { step = to; G.draw(); } }, key(c) { if (c === 'KeyF' || c === 'Enter' || c === 'Space') (document.activeElement.closest?.('#talk button') || page.querySelector('button')).click(); else if (c.startsWith('Arrow')) { const B = [...page.querySelectorAll('button')], i = B.indexOf(document.activeElement); B[(i + (c === 'ArrowRight' || c === 'ArrowDown' ? 1 : B.length - 1)) % B.length].focus(); } },
+    }; game = G; env().freeze(true); G.draw();
+  }
+  let boss = null, kitten = null;
+  function friends() { boss ??= window.makeBoss(T, scene, { A, state, save, close, doors, bots, talk, env }); boss.load(env().SUN); pet(); }
+  function pet() { kitten ??= window.makeKitten(T, scene, { A, group, state, save, talk, travel, leave, rooms: env().rooms, env }); kitten.load(env().SUN); }
+
   return {
-    build, bots, SIGNS, wires, lock, BEAMS, get game() { return game; }, shut, open,
-    key(e) { e.preventDefault(); if (e.code === 'KeyF' || e.code === 'Escape') shut(); else game.key(e.code); },
+    build, bots, talk, friends, pet, get boss() { return boss; }, get kitten() { return kitten; }, SIGNS, wires, lock, BEAMS, get game() { return game; }, shut, open,
+    key(e) { e.preventDefault(); if (e.code === 'Escape' || (e.code === 'KeyF' && !game.live)) shut(); else game.key(e.code); },
     chill: (x, z) => !state.warm && A.room(x, z) === 'freezer' ? 4 : 0,
-    get mob() { return bots; },
+    get mob() { return boss ? [...bots, ...boss.mob] : bots; },
     near(x, z) {
       const l = (a, b) => hypot(x - a, z - b), say = text => () => env().toast(text);
       if (!state.power && l(-21.2, -5.4) < 1.5) return { text: 'Щиток: соединить провода', act: () => open(wires()) };
@@ -136,7 +150,7 @@ window.makeLabQuest = (T, ctx) => {
       if (state.power && !state.beams && l(28, 2.2) < 1.2) return { text: 'Рубильник лазеров: выключить', act() { state.beams = true; save(); env().toast('Лазеры погасли. Теперь пройдёт кто угодно'); env().shake(.4); } };
       if (!state.warm && l(36.4, -29.4) < 1.3) return { text: 'Вентиль холода: закрыть', act() { state.warm = true; save(); env().toast('Шшш… Мороз ушёл. Теперь тут можно гулять'); } };
       if (!state.wall && l(CRACK[0], 21.4) < 1.4) return { text: 'Треснувшая стена: толкнуть', act: say('Крошится, но не падает. Вот бы что-нибудь погромче…') };
-      return null;
+      return boss?.near(x, z) || kitten?.near(env().me) || null;
     },
     // взрыв мышки-бомбы рядом со стеной
     boom(x, y, z) { if (!state.wall && hypot(x - A.x - CRACK[0], z - A.z - CRACK[1]) < 2.6 && z < A.z + CRACK[1] + .5) { state.wall = true; save(); fall(true); } },
@@ -153,8 +167,8 @@ window.makeLabQuest = (T, ctx) => {
         me.x = A.x + edge; me.vx = s * 5.5; zap = 1; const r = prey.hurt(8, s, 0, 2); if (r) { for (const y of [.3, .7]) env().fly([A.x + b, A.y + y, me.z], [s, 0, 0], 'steel', null, false); if (!told) { told = true; env().toast('Бзззт! Лазер ловит всех, кого видит'); } }
       }); else if (x < 11) sides = BEAMS.map(() => -1); else if (x > 26.5) sides = BEAMS.map(() => 1);
       for (const b of bots) if (hypot(b.at.x - me.x, b.at.z - me.z) < 30) b.update(dt, time, prey);
-      const list = bots.filter(b => b.alive && b.state !== 'ездит').sort((a, b) => hypot(a.at.x - me.x, a.at.z - me.z) - hypot(b.at.x - me.x, b.at.z - me.z)); bars.forEach((h, i) => { const b = list[i]; h.update(b?.hp ?? 0, b?.full ?? 1, b?.top || nowhere, camera, !!b, dt, b?.state === 'целится' ? 'warn' : ''); });
+      boss?.update(dt, prey, camera); kitten?.update(dt, me, true, false, camera); const list = bots.filter(b => b.alive && b.state !== 'ездит').sort((a, b) => hypot(a.at.x - me.x, a.at.z - me.z) - hypot(b.at.x - me.x, b.at.z - me.z)); bars.forEach((h, i) => { const b = list[i]; h.update(b?.hp ?? 0, b?.full ?? 1, b?.top || nowhere, camera, !!b, dt, b?.state === 'целится' ? 'warn' : ''); });
     },
-    hush(camera) { for (const h of bars) h.update(0, 1, nowhere, camera, false, 1); },
+    hush(camera) { boss?.hide(camera); for (const h of bars) h.update(0, 1, nowhere, camera, false, 1); },
   };
 };

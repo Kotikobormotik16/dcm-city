@@ -54,11 +54,14 @@ window.buildShip = (T, K, night) => {
     const keel = z => -1.7 + 2.9 * ss(22, 28.4, z) + 1.1 * ss(3.5, 0, z), form = (z, v) => { const y = mix(keel(z), D, v), k = min(1, (y - keel(z)) / (1.3 - keel(z))); return [wide(z) * (.1 + .9 * pow_(sin(max(0, k) * PI / 2), .6)), y, z - ss(20, 28, z) * (D - y) * .55]; };
     function pow_(a, b) { return Math.pow(max(0, a), b); }
     for (const s of [-1, 1]) put('wood', sheet(44, 9, (u, v) => { const [x, y, z] = form(u * L, v); return [s * x, y, z]; }, s > 0), HULL, { span: 2.4 }); put('wood', sheet(8, 8, (u, v) => { const [x, y] = form(0, v); return [(u * 2 - 1) * x, y, 0]; }, true), HULL, { span: 2.4 });
+    // дно и форштевень — толстый брус, где борта сходятся на носу. Без них спереди видно щель
+    put('wood', sheet(2, 56, (u, v) => { const [x, y, z] = form(v * L, 0); return [(u * 2 - 1) * x, y, z]; }, false), DARK, { ao: false });
+    { const k0 = keel(L) - .12, top = FORE + .8, w = wide(L) + .1; put('wood', sheet(3, 12, (u, v) => { const y = mix(k0, top, v), i = Math.round(u * 3); return [(i < 2 ? -1 : 1) * w, y, L - max(0, D - y) * .55 + (i === 0 || i === 3 ? -.45 : .12)]; }, false), DARK); S.box('wood', DARK, 0, top - .08, L - .165, w * 2, .1, .57); }
     for (const s of [-1, 1]) {
       for (const [a, b, y] of s > 0 ? [[0, G0, D + .85], [G1, L, D + .85]] : [[0, L, D + .85]]) side(s, a, b, D - .02, y, '#6b4d38'); wall(s, CAB, s > 0 ? G0 : BOW, D, D + .85); if (s > 0) wall(s, G1, BOW, D, D + .85);
       side(s, 0, CAB, D + .85, AFT + .75, '#6b4d38'); wall(s, 0, CAB, D, AFT + .75); side(s, BOW, L, D + .85, FORE + .7, '#6b4d38'); wall(s, BOW, L, D, FORE + .7);
       // полосы вдоль борта и поручни
-      side(s, 0, L, 1.35, 1.55, TRIM, { off: .05, thick: .06, inner: false }); side(s, 0, L, D - .1, D + .04, DARK, { off: .07, thick: .1, inner: false }); side(s, 0, CAB, AFT - .18, AFT - .02, TRIM, { off: .05, thick: .06, inner: false }); side(s, BOW, L, FORE - .18, FORE - .02, TRIM, { off: .05, thick: .06, inner: false });
+      put('wood', sheet(56, 3, (u, v) => { const j = Math.round(v * 3), y = j < 2 ? 1.35 : 1.55, k = keel(u * L), [x, , z] = form(u * L, (y - k) / (D - k)); return [s * (x + (j === 1 || j === 2 ? .06 : -.02)), y, z]; }, s > 0), TRIM); side(s, 0, L, D - .1, D + .04, DARK, { off: .07, thick: .1, inner: false }); side(s, 0, CAB, AFT - .18, AFT - .02, TRIM, { off: .05, thick: .06, inner: false }); side(s, BOW, L, FORE - .18, FORE - .02, TRIM, { off: .05, thick: .06, inner: false });
       for (const [a, b, y] of [...(s > 0 ? [[CAB, G0], [G1, BOW]] : [[CAB, BOW]]).map(q => [...q, D + .85]), [0, CAB, AFT + .75], [BOW, L, FORE + .7]]) side(s, a, b, y, y + .08, DARK, { off: .07, thick: .3 });
     }
     floorOf(D, 0, L, { full: true }); floorOf(AFT, 0, CAB, { under: true }); floorOf(FORE, BOW, L, { under: true });
@@ -99,8 +102,6 @@ window.buildShip = (T, K, night) => {
       for (const [z, q] of [[3, 1], [18.5, 20.5]]) { const x0 = wide(z) + .02, x1 = -1.35 - A.x, P = []; for (let i = 0; i <= 8; i++) { const k = i / 8; P.push([mix(x0, x1, k), mix(D + .5, 1.3, k) - sin(k * PI) * .3, mix(z, q, k)]); } put('rope', K.tube(P, .045, 14, 6), '#9a875f', { ao: false }); S.put('steel', cyl(.14, .11, .42, 12), '#3f4244', [x1, 1.26, q]).put('steel', cyl(.19, .17, .07, 12), '#3f4244', [x1, 1.48, q]).round(x1, 1.05, q, .17, .45).put('rope', ring(.15, .045, 14, 6), '#9a875f', [x1, 1.24, q], { r: [PI / 2, 0, 0] }); }
     });
     for (const s of [-1, 1]) { const x = s * (wide(23) + .2); rod('steel', '#4a4f52', [x, 3.5, 23], [x, 1.5, 23], .06, 8); S.put('steel', ring(.13, .035, 14, 6), '#4a4f52', [x, 3.62, 23], { r: [0, PI / 2, 0] }); rod('steel', '#4a4f52', [x, 3.25, 22.6], [x, 3.25, 23.4], .045, 6); for (const q of [-1, 1]) rod('steel', '#7a4a34', [x, 1.5, 23], [x, 1.95, 23 + q * .55], .07, 6, .02); } // якоря: ржавые
-    // фигура на носу: золотая кошачья голова
-    { const y = 3.5, z = L + .05; S.put('plain', ball(1, 16), '#b88a34', [0, y, z + .2], { s: [.46, .4, .44] }).put('plain', ball(1, 12), '#c79a40', [0, y - .12, z + .55], { s: [.2, .15, .2] }); for (const s of [-1, 1]) S.put('plain', cyl(.02, .17, .42, 8), '#b88a34', [s * .25, y + .42, z + .16], { r: [0, 0, -s * .22] }).put('plain', ball(.07, 10), '#1f6e58', [s * .2, y + .07, z + .57]); }
 
     /* ---------- что лежит на палубе ---------- */
     const barrel = (x, y, z, c = '#7d6248', k = 1) => { S.put('wood', K.lathe('keg', [[0, 0], [.27, 0], [.35, .25], [.37, .42], [.35, .6], [.27, .84], [0, .84]], 18), c, [x, y, z], { s: k }); tiny(() => { for (const [h, r] of [[.17, .33], [.68, .335]]) S.put('steel', ring(r, .018, 20, 5), '#4a4744', [x, y + h * k, z], { r: [PI / 2, 0, 0], s: k }); }); S.round(x, y, z, .36 * k, .84 * k); };

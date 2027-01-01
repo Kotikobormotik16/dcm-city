@@ -1,7 +1,7 @@
 // Лаборатория Клыка: рычаг и люк в мельнице, спуск, свет, двери и записки. Сами комнаты строит lab.js.
 // me — кот, move(x, y, z, yaw) — перенести кота, squad() — собран ли весь отряд, toast — короткая надпись
 window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
-  const { sin, cos, min, max, abs, hypot, floor, PI } = Math, A = window.LAB, KEY = 'dcm-lab', READY = location.protocol === 'file:', /* лаборатория ещё не доделана: на сайте рычаг и люк спрятаны, а на нашем компьютере видны */ near = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+  const { sin, cos, min, max, abs, hypot, floor, PI } = Math, A = window.LAB, KEY = 'dcm-lab', near = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
   let state = { open: false, power: false }; try { state = { ...state, ...JSON.parse(localStorage.getItem(KEY)) }; } catch {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch {} };
   const outside = scene.children.filter(o => !o.isLight); let seen = null; // всё, что есть на острове: под землёй это рисовать не нужно
@@ -55,7 +55,7 @@ window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
     const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; const scar = new T.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }); for (const [x, y, z, n] of L.spots.claws) { const m = new T.Mesh(new T.PlaneGeometry(1.5, 1.5), scar); m.position.set(A.x + x + n[0] * .012, A.y + y, A.z + z + n[1] * .012); m.rotation.y = Math.atan2(n[0], n[1]); m.userData.skip = true; group.add(m); }
     // пылинки в воздухе
     const P = new Float32Array(150 * 3); for (let i = 0; i < P.length; i++) P[i] = Math.random(); const dustG = new T.BufferGeometry(); dustG.setAttribute('position', new T.BufferAttribute(P.slice(), 3)); L.seed = P; L.dust = new T.Points(dustG, new T.PointsMaterial({ color: '#b8c8bc', size: .018, transparent: true, opacity: .5, depthWrite: false })); L.dust.frustumCulled = false; L.dust.userData.skip = true; group.add(L.dust);
-    for (const [name, x, z, w, h, side] of A.DOORS) door(name, x, z, w, h, side); notes(); quest.build();
+    for (const [name, x, z, w, h, side] of A.DOORS) door(name, x, z, w, h, side); notes(); quest.build(); quest.friends();
   }
   // железная дверь: уезжает вверх. Её коробка — та же стена, только двигается
   function door(name, x, z, w, h, side) {
@@ -83,7 +83,7 @@ window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
   const read = q => { reading = q; page.hidden = !q; if (q) { page.querySelector('h2').textContent = q.who; page.querySelector('p').textContent = q.text; } };
 
   /* ---------- вниз и вверх ---------- */
-  const quest = window.makeLabQuest(T, { A, K, group, state, save, put, close, doors, env: () => env });
+  const quest = window.makeLabQuest(T, scene, { travel: go => travel(go), leave: () => leave(), A, K, group, state, save, put, close, doors, env: () => env });
   const travel = go => { if (!trip) trip = { t: 0, go, wait: 0 }; };
   function enter() { build(); seen ??= outside.map(o => o.visible); for (const o of outside) o.visible = false; group.visible = inside = true; room = 'entry'; blink = 25; document.body.classList.add('under'); env.move(A.x, A.y, A.z + 27.6, PI); }
   function leave() { if (!inside) return; read(null); outside.forEach((o, i) => { o.visible = seen[i]; }); seen = null; group.visible = inside = false; for (const s of built.lamps) s.k = 0; document.body.classList.remove('under'); }
@@ -97,7 +97,7 @@ window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
     near(me) {
       if (trip) return null; const l = (x, z) => hypot(me.x - x, me.z - z);
       if (!inside) {
-        if (!READY) return null; if (abs(me.y - FY) > .9 || l(mill.S.x, mill.S.z) > 2) return null;
+        const pet = quest.kitten?.near(me); if (pet) return pet; if (abs(me.y - FY) > .9 || l(mill.S.x, mill.S.z) > 2) return null;
         if (state.open && swing > .8 && l(...HOLE) < .75) return { text: 'Люк: спуститься', act: () => travel(enter) };
         if (!state.open && l(...LEVER) < 1.25) return { text: 'Рычаг за мешками: потянуть', act: () => { jerk = 1; if (!env.squad()) return env.toast('Рычаг тугой, не сдвинуть. Тут нужен весь отряд!'); state.open = true; save(); } };
         return null;
@@ -106,17 +106,20 @@ window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
       if (reading) return { text: 'Записка: закрыть', act: () => read(null) };
       const x = me.x - A.x, z = me.z - A.z; if (hypot(x, z - 29.2) < 1.5) return { text: 'Лестница: подняться', act: () => travel(exit) };
       const q = papers.find(q => hypot(x - q.at[0], z - q.at[2]) < 1.35); if (q) return { text: q.who + ': прочитать', act: () => read(q) };
-      const D = Object.values(doors).find(d => !d.open && l(d.x, d.z) < 1.5); if (D?.name === 'east') return { text: 'Дверь: открыть', act: say('Дверь не открывается: нет тока') }; if (D?.name === 'code') return { text: 'Кодовая дверь: открыть', act: say('Нужен код из четырёх цифр. Замок справа') }; if (D?.name === 'arena') return { text: 'Железные ворота: открыть', act: say('За воротами кто-то громко дышит… Они закрыты изнутри') };
+      const D = Object.values(doors).find(d => !d.open && l(d.x, d.z) < 1.5); if (D?.name === 'east') return { text: 'Дверь: открыть', act: say('Дверь не открывается: нет тока') }; if (D?.name === 'code') return { text: 'Кодовая дверь: открыть', act: say('Нужен код из четырёх цифр. Замок справа') }; if (D?.name === 'arena') return { text: 'Железные ворота: открыть', act: say('Закрыты! Клык не даст уйти просто так') }; if (D?.name === 'secret') return { text: 'Стена: послушать', act: say('За стеной кто-то тихонько мурчит…') };
       return null;
     },
     quest, get game() { return quest.game; }, key: quest.key, get mob() { return inside ? quest.mob : none; }, boom(...p) { if (inside) quest.boom(...p); }, chill: (x, z) => inside ? quest.chill(x, z) : 0,
-    battle(dt, prey, camera) { if (inside) quest.battle(dt, time, prey, camera); else if (built) quest.hush(camera); },
+    battle(dt, prey, camera) {
+      if (inside) return quest.battle(dt, time, prey, camera); if (built) quest.hush(camera);
+      if (state.kitten && env.rooms) { const S = env.rooms.rooms.find(r => r.kind === 'own').S; if (hypot(S.x - env.me.x, S.z - env.me.z) < 60) quest.pet(); const h = env.hour(); quest.kitten?.update(dt, env.me, false, h >= 21.5 || h < 6.5, camera); } // котёнок живёт дома
+    },
     // вернёт true, если кот под землёй: тогда остров обновлять не нужно
     update(dt, now, me) {
       time = now;
       if (trip) { trip.t += dt; if (!trip.done) { fade.style.opacity = min(1, trip.t / .35); if (trip.t > .42) { trip.done = true; trip.go(); trip.t = 0; } } else { fade.style.opacity = max(0, 1 - (trip.t - .3) / .5); if (trip.t > .85) { trip = null; fade.style.opacity = 0; } } }
       if (!inside) {
-        hatch.visible = READY && abs(me.x - mill.S.x) < 16 && abs(me.z - mill.S.z) < 16; if (!hatch.visible) return false; pull = near(pull, state.open ? 1 : 0, 7, dt); jerk = near(jerk, 0, 6, dt); swing = near(swing, pull > .7 ? 1 : 0, 3, dt);
+        hatch.visible = abs(me.x - mill.S.x) < 16 && abs(me.z - mill.S.z) < 16; if (!hatch.visible) return false; pull = near(pull, state.open ? 1 : 0, 7, dt); jerk = near(jerk, 0, 6, dt); swing = near(swing, pull > .7 ? 1 : 0, 3, dt);
         stick.rotation.set(-.5 + 1.1 * pull + .35 * jerk * (1 - pull) * sin(time * 30), 0, 0); lid.rotation.x = -1.75 * swing; return false;
       }
       room = A.room(me.x, me.z) || room; if (reading && hypot(me.x - A.x - reading.at[0], me.z - A.z - reading.at[2]) > 2) read(null);
@@ -129,7 +132,7 @@ window.makeLab = (T, scene, { K, lamps, LG, sun, hemi }) => {
       const P = L.dust.geometry.attributes.position, W = 9, wrap = (v, c) => c - W / 2 + (((v - c) % W) + W) % W; for (let i = 0; i < P.count; i++) P.setXYZ(i, wrap(L.seed[i * 3] * W + time * .07 + sin(time * .3 + i) * .2, me.x), A.y + L.seed[i * 3 + 1] * 3 + sin(time * .4 + i * 2) * .15, wrap(L.seed[i * 3 + 2] * W + sin(time * .23 + i * 3) * .3, me.z)); P.needsUpdate = true;
       quest.update(dt, time); for (const k in doors) { const d = doors[k]; d.k = near(d.k, d.open ? 1 : 0, d.open ? 2.6 : 6, dt); d.g.position.y = d.k * (d.h - .06); d.b.y0 = d.y0 + d.k * (d.h - .06); for (const m of d.bulbs) m.material.color.set(d.open ? '#3dff88' : k === 'east' && !state.power ? '#3a1410' : '#ff3a2a').multiplyScalar(d.open ? 1 : .75 + .25 * sin(time * 4)); }
       // свет: солнца нет, только лампы и слабый отсвет
-      const k = (state.power ? 1 : .62) * (.55 + .45 * dim); hemi.color.set('#8fa8a4'); hemi.groundColor.set('#4a4640'); hemi.intensity = 2.3 * k; sun.intensity = 0; scene.environmentIntensity = .1; LG.night.value = 0; LG.sun.value.setScalar(0); LG.sky.value.set('#8fa8a4').multiplyScalar(1.35 * k);
+      const k = (state.power ? 1 : .62) * (.55 + .45 * dim); hemi.color.set('#8fa8a4'); hemi.groundColor.set('#4a4640'); big = room === 'arena' ? 1.7 : 1; /* логово огромное, поэтому отсвета там больше */ hemi.intensity = 2.3 * k * big; sun.intensity = 0; scene.environmentIntensity = .1; LG.night.value = 0; LG.sun.value.setScalar(0); LG.sky.value.set('#8fa8a4').multiplyScalar(1.35 * k * big);
       scene.fog.color.set('#0d1513'); scene.fog.near = 7; scene.fog.far = state.power ? 46 : 34; return true;
     },
   };

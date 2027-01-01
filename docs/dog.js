@@ -40,8 +40,8 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
   const inside = (x, z, pad = 0) => !!town || x > zone.x0 + pad && x < zone.x1 - pad && z > zone.z0 + pad && z < zone.z1 - pad;
   // собака длинная: круги вдоль тела, [насколько впереди, радиус]
   const CIRCLES = [[0, .27], [.45, .22], [-.4, .24]];
-  const circles = () => CIRCLES.map(([o, r]) => [at.x + sin(at.yaw) * o, at.z + cos(at.yaw) * o, r]);
-  const mouth = () => [at.x + sin(at.yaw) * .92, at.z + cos(at.yaw) * .92];
+  const BIG = town?.big ?? 1, circles = () => CIRCLES.map(([o, r]) => [at.x + sin(at.yaw) * o * BIG, at.z + cos(at.yaw) * o * BIG, r * BIG]); // BIG — во сколько раз пёс больше обычного
+  const mouth = () => [at.x + sin(at.yaw) * .92 * BIG, at.z + cos(at.yaw) * .92 * BIG];
 
   const self = {
     body, at, chest, top, circles, look,
@@ -57,7 +57,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
       body.hurt(sign(d[0] * cos(at.yaw) - d[1] * sin(at.yaw)) || 1);
       const push = strong ? 5 : 1.6; at.vx += d[0] * push; at.vz += d[1] * push;
       if (hp === 0) { chill = 0; go('лежит'); }
-      else if (strong && state !== 'прыгает' && !(state === 'оглушена' && t < stun - STUN_TIME)) { go('оглушена'); stun = sneak ? DAZE_TIME : STUN_TIME; } // третий удар сбивает атаку
+      else if (strong && !town?.tough?.(self) && state !== 'прыгает' && !(state === 'оглушена' && t < stun - STUN_TIME)) { go('оглушена'); stun = sneak ? DAZE_TIME : STUN_TIME; } // третий удар сбивает атаку
       return true;
     },
     burn: 0, // сколько на псе огня
@@ -89,7 +89,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         else if (tricks.busy) wait -= dt;
         else if (!town && dist < 6 && !cat.ko && !cat.hidden) { face = to; rate = 5; }
         else if (town?.post) { // стоит на своём месте и ругается. post — где стоять и куда смотреть
-          const p = town.post(self), a = atan2(p.x - at.x, p.z - at.z), l = hypot(p.x - at.x, p.z - at.z); if (l > .35) { walk(a, min(2.4, .6 + l * 1.5) * clamp(1.3 - abs(wrap(a - at.yaw)), .1, 1)); face = a; rate = 6; } else { face = p.yaw; rate = 4; const q = (t + at.z * 1.7) % 2.1; jaw = q < .14 || (q > .28 && q < .42) ? .6 : .14; }
+          const p = town.post(self), a = atan2(p.x - at.x, p.z - at.z), l = hypot(p.x - at.x, p.z - at.z); if (l > .35) { walk(a, min(2.4, .6 + l * 1.5) * clamp(1.3 - abs(wrap(a - at.yaw)), .1, 1)); face = a; rate = 6; } else if (town.quiet) { face = p.yaw; rate = 4; } else { face = p.yaw; rate = 4; const q = (t + at.z * 1.7) % 2.1; jaw = q < .14 || (q > .28 && q < .42) ? .6 : .14; }
         } else if (wait > 0) { wait -= dt; wag = .5; }
         else {
           const [px, pz] = town ? town.beat(self) : home[point], a = atan2(px - at.x, pz - at.z);
@@ -106,7 +106,8 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         face = to; jaw = .16;
         const ahead = abs(wrap(to - at.yaw));
         const way = town ? head(seenX, seenZ) : null, fast = CHASE * (town ? town.speed : 1), mine = !town || town.turn(self);
-        if (way !== null) { face = way; rate = 8; walk(way, fast * clamp(1.3 - abs(wrap(way - at.yaw)), .2, 1)); }
+        if (visible && hop === 0 && town?.slam?.(self, dist)) go('бьёт');
+        else if (way !== null) { face = way; rate = 8; walk(way, fast * clamp(1.3 - abs(wrap(way - at.yaw)), .2, 1)); }
         else if (!reachable) { // кот залез высоко: ходим вокруг и лаем
           walk(to + circle * 1.7, 1.6); if (dist > 2.2) walk(to, CHASE * .7); if (dist < 1.2) walk(to + PI, 1.6);
           jaw = t % 1.1 < .16 || (t % 1.1 > .3 && t % 1.1 < .44) ? .6 : .1;
@@ -134,6 +135,8 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         jaw = .3 + .08 * sin(t * 16); face = to; rate = 3;
         if (t > .3 && visible) walk(to + PI - circle * 1.1, 1.2);
         if (t > wait || brag) { go(visible ? 'гонится' : calm()); goX = seenX; goZ = seenZ; }
+      } else if (state === 'бьёт') { // встаёт на задние лапы и бьёт передними о землю (это умеет только Клык)
+        if (!done) { done = true; tricks.start('slam'); } face = t < .9 ? to : null; rate = 4; grip = 12; if (t > .3 && !tricks.busy) { go('отдыхает'); wait = 1.5; }
       } else if (state === 'оглушена') { grip = 5; jaw = .2; if (t > stun) go(visible ? 'гонится' : 'сторожит'); }
       else if (state === 'лежит') { grip = 5; if (t > (town ? town.lie ?? 16 : LIE_TIME) && dist > 1.8) { hp = HEALTH; leapWait = 2; go(visible ? 'гонится' : 'сторожит'); } }
 
@@ -154,17 +157,17 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
       if (zone) { at.x = clamp(at.x, zone.x0 + .75, zone.x1 - .75); at.z = clamp(at.z, zone.z0 + .75, zone.z1 - .75); }
 
       /* показываем */
-      if (state !== 'сторожит') { tricks.stop(); if (visible) brag = 0; } // не до трюков
+      if (state !== 'сторожит' && state !== 'бьёт') { tricks.stop(); if (visible) brag = 0; } // не до трюков
       sniff = near(sniff, state === 'ищет' ? 1 : 0, 6, dt); // нюхает: нос у земли, голова ходит туда-сюда
       ball.center.set(at.x, at.y + .7, at.z); frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const far = camera.position.distanceTo(ball.center), shown = frustum.intersectsSphere(ball);
-      const pose = tricks.update(dt) || (sniff > .02 ? { w: sniff, y: -.02, hip: .05, chest: .08, neck: [.55 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], head: [.3 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], wag: .3 } : null); if (pose?.hit && dist < 9) cat.quake?.();
+      const pose = tricks.update(dt * (town?.rage || 1)) || (sniff > .02 ? { w: sniff, y: -.02, hip: .05, chest: .08, neck: [.55 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], head: [.3 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], wag: .3 } : null); if (pose?.hit) { if (dist < 9) cat.quake?.(); if (state === 'бьёт') town?.slammed?.(at); }
       body.group.position.set(at.x, at.y, at.z); body.group.rotation.y = at.yaw;
-      top.set(at.x + sin(at.yaw) * .3, at.y + 1.62, at.z + cos(at.yaw) * .3); chest.set(at.x + sin(at.yaw) * .3, at.y + 1.1, at.z + cos(at.yaw) * .3);
+      top.set(at.x + sin(at.yaw) * .3, at.y + 1.62 * BIG, at.z + cos(at.yaw) * .3); chest.set(at.x + sin(at.yaw) * .3, at.y + 1.1 * BIG, at.z + cos(at.yaw) * .3);
       if (state === 'лежит') top.y = at.y + 1;
       if (town) { body.group.visible = (shown || far < 9) && camera.position.distanceTo(chest) > .95; /* пёс прямо перед камерой закрыл бы весь экран */ body.group.rotation.x = -town.tilt(at); body.shade(far < 16 && !(self.rank > 2)); if (!body.group.visible) return; skip += dt; if (far > 22 && (self.tick = !self.tick)) return; dt = skip; skip = 0; } // далеко — двигаем лапами через кадр
       const look = wrap(to - at.yaw), air = state === 'прыгает';
-      body.animate({ burn: this.burn, frost: min(1, chill * 2) * 1.8, speed: hypot(at.vx, at.vz), vy: at.vy, ground: !air, turn: at.turn, sun: 1, floor: () => 0, /* лапы стоят на ровном */ lookX: !pose && dist < 8 && abs(look) < 1.8 ? look : 0, lookY: dist < 8 ? clamp((cat.y - base - .45) / dist, -.4, .5) : 0,
+      body.animate({ burn: this.burn, frost: min(1, chill * 2) * 1.8, speed: hypot(at.vx, at.vz), vy: at.vy, ground: !air, turn: at.turn, sun: town?.sun ?? 1, floor: () => 0, /* лапы стоят на ровном */ lookX: !pose && dist < 8 && abs(look) < 1.8 ? look : 0, lookY: dist < 8 ? clamp((cat.y - base - .45) / dist, -.4, .5) : 0,
         growl: state === 'рычит', bite: state === 'кусает' ? min(1, t / BITE_TIME) : 0, pose, ko: state === 'лежит', jaw, wag }, dt);
       // если собаку не видно, шерсть не рисуем; издалека рисуем меньше шерстинок
       body.detail(shown ? town ? min(clamp(7 / far, .16, 1), self.rank > 5 ? .2 : self.rank > 1 ? .32 : .56) : clamp(4.2 / far, .22, 1) : 0);

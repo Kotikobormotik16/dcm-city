@@ -700,17 +700,23 @@ window.startGame = (T) => {
   const touch = () => { if (moved || world.onPath(me.x, me.z)) base = me.y; else base = min(base, me.y); moved = false; }; // лапы коснулись земли
   /* волна-спасатель: подхватывает уставшего кота и несёт к ближайшему берегу */
   let ride = null, shaking = 0, stroke = 0, ringWait = 0, wetK = 0, wetPose = null; const SHAKE_TIME = 1.7;
-  const landing = () => { // ищем ближайший берег, до которого нет преград
-    let best = null; for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI, dx = sin(a), dz = cos(a); let r = 1; while (r < (best ? best.r : 170) && land(me.x + dx * r, me.z + dz * r) < .3) r += .6; if (r >= (best ? best.r : 170)) continue; if (rayHit([me.x, .6, me.z], [dx, 0, dz], r + 1.4, .35) >= r + 1.4) best = { r: r + .9, a }; }
+  const landing = ({ x, z } = me) => { // ищем ближайший берег, до которого нет преград
+    let best = null; for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * PI, dx = sin(a), dz = cos(a); let r = 1; while (r < (best ? best.r : 170) && land(x + dx * r, z + dz * r) < .3) r += .6; if (r >= (best ? best.r : 170)) continue; if (rayHit([x, .6, z], [dx, 0, dz], r + 1.4, .35) >= r + 1.4) best = { r: r + .9, a }; }
     return best;
   };
+  const wayOut = () => { // кот под причалом: доски над головой не дают волне подняться. Ищем рядом открытую воду
+    for (const pad of [.3, .1, .02]) /* сначала ищем широкий проход, потом узкую щель */ for (const r of [2, 2.7, 3.5, 4.5, 6, 8]) for (let i = 0; i < 16; i++) { const a = i / 16 * 2 * PI, p = { x: me.x + sin(a) * r, z: me.z + cos(a) * r, a, r }; if (land(p.x, p.z) > -FLOAT || rayHit([me.x, 0, me.z], [sin(a), 0, cos(a)], r, pad) < r) continue; const to = landing(p); if (to) return { ...p, to }; }
+    return null;
+  };
   function catchWave() {
-    const to = landing(); dash.left = 0; attack = null; again = false; bomb.toss = null; idle.stop(); Object.assign(me, { vx: 0, vy: 0, vz: 0, burn: 0, swim: false, ground: true, sprint: false }); wetToast = 6;
+    let to = landing(); const out = to ? null : wayOut(); if (out) to = out.to; dash.left = 0; attack = null; again = false; bomb.toss = null; idle.stop(); Object.assign(me, { vx: 0, vy: 0, vz: 0, burn: 0, swim: false, ground: true, sprint: false }); wetToast = 6;
     if (!to) { [me.x, me.z] = dryAt; me.y = floorAt(me.x, me.z, dryAt[2] + .3); camY = me.y; shaking = SHAKE_TIME; return; } // берег не нашли: просто просыпается на последнем сухом месте
-    ride = { x: me.x, z: me.z, a: to.a, r: to.r, t: 0, time: clamp(to.r / 9, 1.3, 6) + .7, yaw: me.yaw, wet: 0 }; toast('Силы кончились! Но волна несёт кота к берегу');
+    ride = { x: out ? out.x : me.x, z: out ? out.z : me.z, out: out && { x: me.x, z: me.z, a: out.a, t: 0, time: out.r / 2.6 }, a: to.a, r: to.r, t: 0, time: clamp(to.r / 9, 1.3, 6) + .7, yaw: me.yaw, wet: 0 }; toast('Силы кончились! Но волна несёт кота к берегу');
   }
   function moveRide(dt) {
-    const R = ride; R.t += dt; const q = clamp((R.t - .7) / (R.time - .7), 0, 1), k = q * q * (3 - 2 * q) * .5 + q * .5, high = clamp(R.t / .7, 0, 1) * clamp((1 - q) / .16, 0, 1), s = sin(R.a), c = cos(R.a), x = R.x + s * R.r * k, z = R.z + c * R.r * k; // .7 секунды волна растёт под котом, потом бежит
+    const R = ride;
+    if (R.out) { const o = R.out; o.t += dt; const k = clamp(o.t / o.time, 0, 1), e = k * k * (3 - 2 * k), x = mix(o.x, R.x, e), z = mix(o.z, R.z, e); me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.y = -FLOAT; me.yaw += wrap(o.a - me.yaw) * (1 - exp(-5 * dt)); me.turn = 0; me.ground = true; me.wet = WET_TIME; if (k >= 1) R.out = null; return; } // сначала течение выносит из-под причала
+    R.t += dt; const q = clamp((R.t - .7) / (R.time - .7), 0, 1), k = q * q * (3 - 2 * q) * .5 + q * .5, high = clamp(R.t / .7, 0, 1) * clamp((1 - q) / .16, 0, 1), s = sin(R.a), c = cos(R.a), x = R.x + s * R.r * k, z = R.z + c * R.r * k; // .7 секунды волна растёт под котом, потом бежит
     me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.yaw += wrap(R.a - me.yaw) * (1 - exp(-4 * dt)); me.turn = 0; const h = land(x, z); me.y = max(h, -FLOAT + high * (.95 + .08 * sin(R.t * 7))); me.ground = true; me.wet = WET_TIME;
     world.wave.put(x - s * .25, max(-.05, h - .05), z - c * .25, R.a, high); if ((R.wet -= dt) < 0) { R.wet = .05; const o = (Math.random() - .5) * 3.4; world.drops.burst(x + s * .5 + c * o, max(0, h) + .8 * high, z + c * .5 - s * o, 3, 1.6, max(0, h), .3); }
     if (q < 1) return; world.wave.put(0, -9, 0, 0, 0); ride = null; shaking = SHAKE_TIME; Object.assign(me, { vx: 0, vz: 0, y: floorAt(me.x, me.z, me.y + .3) }); touch(); world.drops.burst(me.x, me.y + .2, me.z, 30, 2.2, me.y, .6);
@@ -718,9 +724,9 @@ window.startGame = (T) => {
   // какую позу показывает мокрый кот: плывёт, едет на волне или отряхивается
   function moveWet(dt) {
     if (!world.wave) return null; const speed = hypot(me.vx, me.vz);
-    if (ride) { wetK = 1; return wetPose = window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
+    if (ride && !ride.out) { wetK = 1; return wetPose = window.SWIM_POSES.ride(ride.t, clamp((ride.t - .7) / (ride.time - .7), 0, 1)); }
     if (shaking > 0) { if (me.ko > 0 || shaking < SHAKE_TIME * .7 && (attack || !me.ground || speed > 1.2)) shaking = 0; else { shaking -= dt; const p = 1 - shaking / SHAKE_TIME; if (p > .34 && p < .88) for (const o of [-.3, .1, .4]) world.drops.burst(me.x + sin(me.yaw) * o, me.y + .45, me.z + cos(me.yaw) * o, 1, 2.6, me.y, .2); wetK = 1; if (shaking > 0) return wetPose = window.SWIM_POSES.shake(p, time); } }
-    if (me.swim) {
+    if (me.swim || ride?.out) {
       stroke += dt * (4 + 2.6 * speed); wetK = near(wetK, attack ? 0 : 1, 7, dt); idle.stop(); wetPose = window.SWIM_POSES.swim(stroke, clamp(speed / 1.6, 0, 1));
       if ((ringWait -= dt) < 0) { ringWait = speed > .5 ? .26 : .8; world.wave.ring(me.x + sin(me.yaw) * .2, me.z + cos(me.yaw) * .2, speed > .5 ? .8 : 1); } if (me.stamina < 25 && Math.random() < dt * 5) world.drops.burst(me.x + sin(me.yaw) * .4, 0, me.z + cos(me.yaw) * .4, 5, 1.5, 0, .25); // силы кончаются: барахтается и брызгает
     } else wetK = near(wetK, 0, 9, dt);
@@ -902,7 +908,7 @@ window.startGame = (T) => {
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
   /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */
   const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, bag, purse, onJoin: bar, SUN, loot: q => loot(LOOT_THUG, q) });
-  if (world.lab) world.lab.env = { toast, me, see, dust, fly: hits.fly, loot, shake: k => { shake = max(shake, k); }, freeze: on => { if (on) { playing = false; atlas?.show(false); release(); idle.stop(); attack = null; $('#hint').hidden = true; if (document.pointerLockElement) document.exitPointerLock(); } else resume(); }, squad: () => HEROES.every(h => story.has(h.look)), move: (x, y, z, yaw) => { atlas?.show(false); idle.stop(); attack = null; dash.left = 0; Object.assign(me, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true, slip: false }); camYaw = yaw + PI; camPitch = .2; camY = y; world.layer?.(y); touch(); } };
+  if (world.lab) world.lab.env = { SUN, rooms: world.rooms, floorAt, close, hour: () => world.sky.state.hour, toast, me, see, dust, fly: hits.fly, loot, shake: k => { shake = max(shake, k); }, freeze: on => { if (on) { playing = false; atlas?.show(false); release(); idle.stop(); attack = null; $('#hint').hidden = true; if (document.pointerLockElement) document.exitPointerLock(); } else resume(); }, squad: () => HEROES.every(h => story.has(h.look)), move: (x, y, z, yaw) => { atlas?.show(false); idle.stop(); attack = null; dash.left = 0; Object.assign(me, { x, y, z, yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true, slip: false }); camYaw = yaw + PI; camPitch = .2; camY = y; world.layer?.(y); touch(); } };
   const crew = world.ship ? window.makeCrew(T, SUN, scene, { story }) : null; // команда пиратского корабля
   function startTalk() {
     quest.start(me); playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
@@ -949,7 +955,7 @@ window.startGame = (T) => {
   function loop(now) {
     const real = (now - last) / 1000, dt = min(.05, real); last = now;
     if (!document.hidden && real < .5) { slow = real > 1 / 40 ? slow + real : max(0, slow - real * 2); quick = real < 1 / 55 ? quick + real : max(0, quick - real * 4); if (slow > 1.5 && level < STEPS.length - 1) { setLevel(level + 1); slow = quick = 0; } else if (quick > 20 && level && ups) { ups--; setLevel(level - 1); quick = 0; } }
-    if (dt > 0 && !window.dcm.stop && !bag.open && !world.lab?.game) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
+    if (dt > 0 && !window.dcm.stop && !bag.open && (!world.lab?.game || world.lab.game.live)) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
     requestAnimationFrame(loop);
   }
   window.dcm = { hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
