@@ -152,7 +152,8 @@ window.makeIsland = (T, SUN, clock) => {
   const life = window.buildTown(T, kit, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, ground, coast, rnd, blocked, house });
   const camp = window.buildCamps(T, kit, { camps, climb: TRAIL, PEAK, ground, rnd, blocked, house });
   const ALLEY = window.ALLEY, alley = window.buildAlley(T, kit); // тёмный закоулок за «Рыбным пиром»
-  kit.finish(); for (const o of [...life.list, ...alley.list]) scene.add(o); scene.add(camp.flag);
+  const ship = window.buildShip(T, kit, () => LG.night.value); // пиратский корабль у причала
+  kit.finish(); for (const o of [...life.list, ...alley.list, ...ship.list]) scene.add(o); scene.add(camp.flag);
   for (const [x, z, s] of [[2.2, 5.4, 1.5], [3.4, -5, 1.2], [1, -5.8, 1.7], [4.6, 6.6, .7], [5.2, -5.6, .6]]) boulders.push([CAVE.x + x, CAVE.z + z, s]);
   blocked.push([CAVE.x + 4, CAVE.z, 9], [CAVE.x - 8, CAVE.z, 12]);
   const cave = window.buildCave(T, scene, kit, { CAVE, inside, vault, lid: (x, z) => { const u = (x + HALF) / CELL, v = (z + HALF) / CELL, i = floor(u), j = floor(v), a = u - i, b = v - j, q = j * NV + i; return mix(mix(TOP[q], TOP[q + 1], a), mix(TOP[q + NV], TOP[q + NV + 1], a), b); }, noise, rnd, BOXES });
@@ -340,15 +341,15 @@ window.makeIsland = (T, SUN, clock) => {
     }
     g.putImageData(im, 0, 0);
     const U = m => m / SIZE * N2; g.fillStyle = '#7d4a3c'; for (const [x, z, a, b] of kit.roofs) g.fillRect(U(x + HALF - a), U(z + HALF - b), max(2, U(a * 2)), max(2, U(b * 2)));
-    for (const c of camps) { g.fillStyle = '#e08a2e'; g.beginPath(); g.arc(U(c.x + HALF), U(c.z + HALF), N2 / 75, 0, 7); g.fill(); } g.fillStyle = '#16181a'; g.beginPath(); g.arc(U(CAVE.x + HALF), U(CAVE.z + HALF), N2 / 66, 0, 7); g.fill(); // рыжие точки — костры, чёрная — пещера
+    ship.chart(g, U, HALF); for (const c of camps) { g.fillStyle = '#e08a2e'; g.beginPath(); g.arc(U(c.x + HALF), U(c.z + HALF), N2 / 75, 0, 7); g.fill(); } g.fillStyle = '#16181a'; g.beginPath(); g.arc(U(CAVE.x + HALF), U(CAVE.z + HALF), N2 / 66, 0, 7); g.fill(); // рыжие точки — костры, чёрная — пещера
     return chart;
   }, chart = drawChart(224);
   // как называется место, где стоит кот
-  const place = (x, z) => rooms.here() ? rooms.here().name : ALLEY.has(x, z) ? 'Тёмный закоулок' : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга';
+  let high = 0; const place = (x, z, y = high) => rooms.here() ? rooms.here().name : ship.place(x, z, y) || (ALLEY.has(x, z) ? 'Тёмный закоулок' : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга');
   // мороз: начинается там, где лежит снег, и к вершине крепчает. В пещере ветра нет, поэтому там не мёрзнут
   const chill = (x, y, z) => rooms.here() || y < 30 || y - ground(x, z) > 12 || (below && x < CAVE.x - 1 && onLid(x, z)) ? 0 : ss(30, 36, y) * mix(.2, .36, ss(40, 95, y));
   let dark = 0, storm = 0; const lamps = window.makeLamps(T, scene); lamps.street(kit.lights);
-  const rooms = window.makeRooms(T, scene, kit, { lamps, add: list => { for (const b of list) spots(b, c => c.push(b)); }, remove: list => { for (const b of list) spots(b, c => { const i = c.indexOf(b); if (i >= 0) c.splice(i, 1); }); } }); for (const l of alley.lamps) lamps.add(l); let indoor = 0, gloom = 0; const WARM = new T.Color(.8, .66, .5);
+  const rooms = window.makeRooms(T, scene, kit, { lamps, add: list => { for (const b of list) spots(b, c => c.push(b)); }, remove: list => { for (const b of list) spots(b, c => { const i = c.indexOf(b); if (i >= 0) c.splice(i, 1); }); } }); for (const l of [...alley.lamps, ...ship.lamps]) lamps.add(l); let indoor = 0, gloom = 0; const WARM = new T.Color(.8, .66, .5);
 
   // вода: фонтан, пруд и берег океана. water(x, z, y) — на какой высоте здесь вода (−99 — воды нет)
   const drops = window.makeDrops(T, scene), fount = window.makeFountain(T, scene, kit.places.fountain, drops);
@@ -356,7 +357,7 @@ window.makeIsland = (T, SUN, clock) => {
   const balls = window.makeBalls(T, scene, kit.balls, { ground, close, water, drops, ripple: fount.poke });
 
   return {
-    water, drops, fount, balls, kit, drawChart, streets: STREETS,
+    water, drops, fount, balls, kit, ship, drawChart, streets: STREETS,
     scene, BOXES, sun, bakeSky, ground, slope, hold, onPath, close, along, chart, place, SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill, keep, ceiling, cave: { ...CAVE, inside }, dark: () => dark, sky, lamps, rooms, indoor: () => indoor,
     start: [0, ground(0, 129), 129],
     blink() {},
@@ -367,7 +368,7 @@ window.makeIsland = (T, SUN, clock) => {
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
       const u = CAVE.x - x, deep = below && u > 0 && u < 42 && onLid(x, z) && inside(x, z) < .5 ? ss(0, 9, u) : 0; dark += (deep - dark) * min(1, dt * 2.5);
       hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */
-      gloom += ((rooms.here() ? 0 : alley.gloom(x, y, z)) - gloom) * min(1, dt * 3); alley.update(dt, x, z); if (gloom > .01) { const k = 1 - .5 * gloom; hemi.intensity *= k; scene.environmentIntensity *= k; sun.intensity *= 1 - .72 * gloom; LG.sky.value.multiplyScalar(k); LG.sun.value.multiplyScalar(1 - .72 * gloom); } // между домами мрачно даже днём
+      high = y; gloom += ((rooms.here() ? 0 : max(alley.gloom(x, y, z), ship.gloom(x, y, z))) - gloom) * min(1, dt * 3); alley.update(dt, x, z); ship.update(dt, time, x, y, z); if (gloom > .01) { const k = 1 - .5 * gloom; hemi.intensity *= k; scene.environmentIntensity *= k; sun.intensity *= 1 - .72 * gloom; LG.sky.value.multiplyScalar(k); LG.sun.value.multiplyScalar(1 - .72 * gloom); } // между домами мрачно даже днём
       lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
       storm += (min(1, chill(x, y, z) * 2.6) - storm) * min(1, dt); scene.fog.near = mix(FOG[0], 30, storm); scene.fog.far = mix(FOG[1], 330, storm); seaU.uFar.value.set(scene.fog.near, scene.fog.far); // в метель видно хуже
     },

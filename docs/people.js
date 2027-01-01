@@ -114,7 +114,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     for (let i = 0; i < 14; i++) {
       const a = town.net[floor(random() * town.net.length)], b = a.to[floor(random() * a.to.length)], k = random(), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, l = hypot(x - me.x, z - me.z);
       if (l > SEE - 6 || l < (first ? 7 : 16) || (!first && l < 48 && seen(x, me.y, z)) || !town.dry(x, z) || list.some(p => p.on && hypot(p.at.x - x, p.at.z - z) < 4)) continue;
-      const y = town.floor(x, z, 99); Object.assign(q.at, { x, z, y, vx: 0, vz: 0, yaw: atan2(b.x - a.x, b.z - a.z) }); Object.assign(q, { on: true, room: null, base: y, node: b, prev: a, hp: HEALTH, wait: 0, pace: .95 + random() * .7, stuck: 0, pose: null, w: 0 }); go(q, 'идёт');
+      const y = town.floor(x, z, 99); Object.assign(q.at, { x, z, y, vx: 0, vz: 0, yaw: atan2(b.x - a.x, b.z - a.z) }); Object.assign(q, { on: true, room: null, base: y, node: b, prev: a, hp: HEALTH, wait: 0, pace: .95 + random() * .7, stuck: 0, jam: 0, climb: 0, went: 1, pose: null, w: 0 }); go(q, 'идёт');
       const L = lairs[q.s.kind], i0 = list.indexOf(q); label(q, L[(i0 * 7 + floor(random() * 3) * 5) % L.length].owner); return;
     }
   }
@@ -156,7 +156,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
         q.node ??= town.nearest(at.x, at.z); const n = q.node; if (!n) return off(q); const p = q.prev || n, a0 = atan2(n.x - p.x, n.z - p.z), px = n.x - cos(a0) * .3 * (p === n ? 0 : 1), pz = n.z + sin(a0) * .3 * (p === n ? 0 : 1); // держимся правой стороны
         if (hypot(px - at.x, pz - at.z) < .6) { const next = n.to.filter(m => m !== q.prev), m = next[floor(random() * next.length)] || n.to[0]; q.prev = n; q.node = m; if (random() < .22) { q.wait = 3 + random() * 7; q.sits = random() < .6; } }
         else walk(atan2(px - at.x, pz - at.z) + (q.dodge || 0), q.pace * (q.dog ? 1.1 : 1));
-        if (hypot(at.vx, at.vz) < q.pace * .3) { if ((q.stuck += dt) > .9) { q.stuck = 0; q.dodge = q.dodge ? -q.dodge : (random() < .5 ? 1.1 : -1.1); q.dodgeT = 1.1; if (random() < .3) [q.node, q.prev] = [q.prev || q.node, q.node]; } } else q.stuck = max(0, q.stuck - dt); if (q.dodge && (q.dodgeT -= dt) < 0) q.dodge = 0;
+        if ((q.went ?? 9) < q.pace * .3) { if ((q.jam = (q.jam || 0) + dt) > 5) { q.jam = 0; q.climb = 1.3; } /* застрял надолго, например между столбом и скамейкой: перелезает */ if ((q.stuck += dt) > .9) { q.stuck = 0; q.dodge = q.dodge ? -q.dodge : (random() < .5 ? 1.1 : -1.1); q.dodgeT = 1.1; if (random() < .3) [q.node, q.prev] = [q.prev || q.node, q.node]; } } else { q.stuck = max(0, q.stuck - dt); q.jam = max(0, (q.jam || 0) - dt * .5); } if (q.dodge && (q.dodgeT -= dt) < 0) q.dodge = 0;
       }
     } else if (q.state === 'бежит') { // убегает от игрока по улице
       if (!q.node || hypot(q.node.x - at.x, q.node.z - at.z) < .9) { const from = q.node || town.nearest(at.x, at.z); if (from) q.node = (q.node ? from.to : [from, ...from.to]).reduce((a, b) => { const k = n => hypot(n.x - me.x, n.z - me.z) - (abs(wrap(atan2(n.x - at.x, n.z - at.z) - to)) < .8 ? 30 : 0); return k(b) > k(a) ? b : a; }); }
@@ -169,7 +169,8 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     const grip = q.state === 'лежит' ? 5 : 8; at.vx = near(at.vx, wx, grip, dt); at.vz = near(at.vz, wz, grip, dt); const old = at.yaw; if (face !== null) at.yaw += clamp(wrap(face - at.yaw), -rate * dt, rate * dt); const turn = dt > 0 ? wrap(at.yaw - old) / dt : 0, x0 = at.x, z0 = at.z;
     if (still) { at.vx = at.vz = 0; } else {
       at.x += at.vx * dt; at.z += at.vz * dt; for (const p of list) if (p !== q && p.on && !p.room) { const a = at.x - p.at.x, b = at.z - p.at.z, d = hypot(a, b) || 1e-6; if (d < .7) { at.x += a / d * (.7 - d) * min(1, dt * 6); at.z += b / d * (.7 - d) * min(1, dt * 6); } }
-      q.base = town.step(at, q.circles, q.base, 0, x0, z0, dt); at.y = q.base;
+      if (q.climb > 0) { q.climb -= dt; const f = town.floor(at.x, at.z, q.base + .6); q.base += (f - q.base) * min(1, dt * 10); } else q.base = town.step(at, q.circles, q.base, 0, x0, z0, dt); at.y = q.base;
+      if (dt > 0) q.went = near(q.went ?? 1, hypot(at.x - x0, at.z - z0) / dt, 6, dt); // с какой скоростью на самом деле идёт: упёрся в столб — почти ноль
     }
     /* показываем */
     const k = q.s.size, up = q.dog ? 1.5 : 1.15, far = hypot(eye.x - at.x, eye.y - at.y, eye.z - at.z); q.chest.set(at.x + sin(at.yaw) * .25, at.y + (q.dog ? .9 : .65) * k, at.z + cos(at.yaw) * .25); q.top.set(at.x + sin(at.yaw) * .3, at.y + up * k, at.z + cos(at.yaw) * .3);

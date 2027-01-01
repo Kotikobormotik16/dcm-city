@@ -717,13 +717,13 @@ window.startGame = (T) => {
   const DEEP = .3;          // глубже этого кот в воду не пойдёт (в метрах)
   const OFF_TRAIL = 8;      // на сколько метров вверх можно забраться по горе без тропы
   let base = 0, baseAt = [1e9, 0], moved = true, slipTime = 0; // base — высота, на которой кот сошёл с тропы
-  let dryAt = [START[0], START[2]], dryWait = 0, wetToast = 0;
+  let dryAt = [START[0], START[2], START[1]], dryWait = 0, wetToast = 0;
   // насколько крутой склон держит лапы прямо сейчас: чем выше кот залез без тропы, тем хуже
   const grips = (x, z) => mix(world.hold(x, z), .12, clamp((land(x, z) - base) / OFF_TRAIL * 2 - 1, 0, 1)), slippery = (x, z) => land(x, z) - base > OFF_TRAIL * .4 && hypot(...world.slope(x, z)) > grips(x, z); // невысоко прыгать можно, иначе из ямы не выбраться
   const touch = () => { if (moved || world.onPath(me.x, me.z)) base = me.y; else base = min(base, me.y); moved = false; }; // лапы коснулись земли
   function walkLand(dt, ox, oz) {
     dryWait -= dt; wetToast -= dt; const h = land(me.x, me.z);
-    if (me.ground && dryWait < 0 && floorAt(me.x, me.z, me.y + .1) > .35) { dryWait = .5; dryAt = [me.x, me.z]; } // запоминаем последнее сухое место
+    if (me.ground && dryWait < 0 && floorAt(me.x, me.z, me.y + .1) > .35) { dryWait = .5; dryAt = [me.x, me.z, me.y]; } // запоминаем последнее сухое место
     me.slip = false; if (h > .6 && !me.ground && h < me.y) return;
     if (hypot(ox - baseAt[0], oz - baseAt[1]) > 3) moved = true; baseAt = [me.x, me.z]; if (me.ground) touch(); // moved — кота перенесло в другое место
     const STEEP = grips(me.x, me.z), [gx, gz] = world.slope(me.x, me.z), steep = hypot(gx, gz) || 1e-6, nx = gx / steep, nz = gz / steep, onLand = me.ground && me.y < land(ox, oz) + .12;
@@ -734,7 +734,7 @@ window.startGame = (T) => {
     if (onLand && h < -DEEP) { stop(-1); me.x += nx * dt * 1.4; me.z += nz * dt * 1.4; if (wetToast < 0) { wetToast = 6; toast('Дальше глубоко! Коты не любят плавать'); } }
     if (!me.ground && me.y < -.2 && h < -DEEP - .1) { // упал в глубокую воду: выбирается на сухое место
       dust(me.x, 0, me.z, 18, 2, '#e4f5fb'); shake = .6; me.sprint = false; dash.left = 0; Object.assign(me, { x: dryAt[0], z: dryAt[1], vx: 0, vy: 0, vz: 0, burn: 0 });
-      me.y = floorAt(me.x, me.z, 60 > me.y ? max(land(me.x, me.z) + 2, 2) : 2); me.ground = true; camY = me.y; dust(me.x, me.y + .3, me.z, 12, 1.2, '#cfeaf5'); toast('Плюх! Мокрый кот вернулся на берег');
+      me.y = floorAt(me.x, me.z, dryAt[2] + .3); me.ground = true; camY = me.y; dust(me.x, me.y + .3, me.z, 12, 1.2, '#cfeaf5'); toast(land(me.x, me.z) > 0 ? 'Плюх! Мокрый кот вернулся на берег' : 'Плюх! Мокрый кот выбрался из воды');
     }
   }
   /* ---------- вода: брызги, круги и мокрая шерсть ---------- */
@@ -879,8 +879,9 @@ window.startGame = (T) => {
   function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...wanted.list, ...(quest?.mob || []), ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
   const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail, squad: story.has });
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
-  /* ---------- квесты: Пурга в пещере и Алекс в закоулке ---------- */
-  const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, purse, onJoin: bar, SUN });
+  /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */
+  const quest = YARD ? null : window.makeQuests(T, scene, { world, town, story, heroes: HEROES, hero: () => hero, bag, purse, onJoin: bar, SUN });
+  const crew = world.ship ? window.makeCrew(T, SUN, scene, { story }) : null; // команда пиратского корабля
   function startTalk() {
     quest.start(me); playing = false; atlas?.show(false); release(); idle.stop(); attack = null; again = false; endHide(); $('#hint').hidden = true; for (const id of ['#bars', '#heroes', '#coins', '#map', '#boosts']) $(id).classList.add('away');
     const p = quest.YOU; Object.assign(me, { x: p.x, z: p.z, y: floorAt(p.x, p.z, me.y + .5), yaw: p.yaw, vx: 0, vy: 0, vz: 0, turn: 0, ground: true }); if (document.pointerLockElement) document.exitPointerLock(); quest.talk();
@@ -888,7 +889,7 @@ window.startGame = (T) => {
   if (quest) quest.close = () => { const won = quest.over, q = quest.now, H = HEROES[q.hero]; quest.hide(); for (const el of document.querySelectorAll('.away')) el.classList.remove('away'); if (won) { H.cat.group.visible = cat === H.cat; dust(q.HIM.x, me.y + .3, q.HIM.z, 14, 1, H.dust); } resume(); };
   function sayFrame(dt) { // пока идёт разговор, игра стоит, но огонь горит, а коты дышат
     time += dt; world.sky.state.rush = 0; world.sky.tick(dt, time, renderer, camera.position); world.update?.(dt, time, me.x, me.y, me.z); fire.update(dt, time); cat.group.position.set(me.x, me.y, me.z); cat.group.rotation.set(0, me.yaw, 0, 'YXZ'); spot.visible = false;
-    cat.animate({ pose: { ...window.CAT_POSES.sit(), w: 1 }, speed: 0, vy: 0, ground: true, turn: 0, sun: .4, floor: () => 0, lookX: 0, lookY: .05 }, dt); quest.update(dt, me); quest.view(camera); renderer.render(scene, camera);
+    cat.animate({ pose: { ...window.CAT_POSES.sit(), w: 1 }, speed: 0, vy: 0, ground: true, turn: 0, sun: .4, floor: () => 0, lookX: 0, lookY: .05 }, dt); quest.update(dt, me); quest.view(camera); crew?.update(dt, me, camera, true); renderer.render(scene, camera);
   }
   function frame(dt) {
     const n = Math.ceil(dt / (1 / 90)); for (let i = 0; i < n; i++) physics(dt / n); moveWater(dt);
@@ -914,7 +915,7 @@ window.startGame = (T) => {
     const f = floorUnder(me.y + .1), up = me.y - f;
     spot.visible = f > -9; spot.position.set(me.x, f + .012, me.z); spot.rotation.y = me.yaw; spot.rotation.x = -PI / 2 - tilt; spot.scale.setScalar(1 + up * .12); spot.material.opacity = .5 / (1 + up * .55);
     const high = YARD ? 0 : me.y, away = YARD ? 28 : 45; sun.target.position.set(me.x, high, me.z); sun.position.set(me.x + SUN[0] * away, high + SUN[1] * away, me.z + SUN[2] * away);
-    sellers?.update(dt, me); home?.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, circles: circles() }, camYaw); mail?.update(dt, me, cat, HEROES[hero].look, hide.k); atlas?.update(me, mail?.job && mail.place(mail.job.id)); quest?.push(me); quest?.update(dt, me); lookAround(); countBoost(dt); renderer.render(scene, camera);
+    sellers?.update(dt, me); home?.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, circles: circles() }, camYaw); mail?.update(dt, me, cat, HEROES[hero].look, hide.k); atlas?.update(me, mail?.job && mail.place(mail.job.id)); quest?.push(me); quest?.update(dt, me); crew?.push(me); crew?.update(dt, me, camera); lookAround(); countBoost(dt); renderer.render(scene, camera);
     showBar('#hp', me.hp, HEALTH); showBar('#stamina', me.stamina, STAMINA); skillBar();
     targetBar.update(target.hp, target.full, target.top, camera, started && target.state !== 'лежит', dt);
     dogBar.update(dog.hp, dog.full, dog.top, camera, started && dog.alive, dt, dog.warn ? 'warn' : dog.seek ? 'seek' : '');
@@ -928,7 +929,7 @@ window.startGame = (T) => {
     if (dt > 0 && !window.dcm.stop && !bag.open) quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt);
     requestAnimationFrame(loop);
   }
-  window.dcm = { quest, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
+  window.dcm = { quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
   // первые кадры рисуем со всеми героями сразу, чтобы потом они переключались и исчезали без задержки
   frame(.016); for (const k of [.5, 0]) { HEROES[3].cat?.ghost(k); renderer.render(scene, camera); }
   // картинку с лампами и без ламп видеокарта готовит отдельно. Готовим обе заранее, чтобы вечером игра не дёрнулась

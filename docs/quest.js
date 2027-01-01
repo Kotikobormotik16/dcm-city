@@ -1,19 +1,20 @@
 // Квесты и отряд. Сначала играть можно только первым героем, остальные присоединяются в квестах.
 // Пурга живёт в пещере на горе: поговори с ней, и она пойдёт с тобой.
 // Алекс попал в беду в тёмном закоулке: прогони псов, поговори с ним, и он тоже пойдёт с тобой.
+// Коготь — капитан пиратского корабля: принеси ему рыбу, и он вступит в отряд.
 // Подсказок в игре нет: ни меток на карте, ни списка квестов. Игрок находит их сам.
 
 /* ---------- кто уже в отряде ---------- */
 window.makeStory = () => {
   const KEY = 'dcm-squad', q = new URLSearchParams(location.search);
   // Отряд надо собирать везде: и на сайте, и на нашем компьютере. А ?all открывает всех героев сразу, это нужно только нам для проверок и на сайте не работает
-  const on = !(location.protocol === 'file:' && q.has('all')), READY = ['felix', 'purga', 'alex']; // READY — чьи квесты уже готовы
+  const on = !(location.protocol === 'file:' && q.has('all')), READY = ['felix', 'purga', 'alex', 'kogot']; // READY — чьи квесты уже готовы
   let squad = []; try { const s = JSON.parse(localStorage.getItem(KEY)); if (Array.isArray(s)) squad = s.filter(k => READY.includes(k)); } catch {}
   return {
     on, has: look => !on || look === 'felix' || squad.includes(look), needed: look => !on || READY.includes(look), // needed — нужно ли вообще лепить этого героя
     join(look) { if (!squad.includes(look)) squad.push(look); try { localStorage.setItem(KEY, JSON.stringify(squad)); } catch {} },
     // кнопка только для нас: сыграть с самого начала, как новый игрок
-    again() { try { localStorage.removeItem(KEY); } catch {} location.search = ''; },
+    again() { try { localStorage.removeItem(KEY); localStorage.removeItem('dcm-kogot'); } catch {} location.search = ''; },
   };
 };
 
@@ -37,10 +38,11 @@ window.makeBubble = (T, scene) => {
 };
 
 /* ---------- все квесты вместе: разговор, кнопки ответов и награда ---------- */
-// env: world, town, story, heroes, hero() — кем сейчас играют, purse, onJoin, SUN
+// env: world, town, story, heroes, hero() — кем сейчас играют, bag, purse, onJoin, SUN
+// act(шаг) — что случится на этом шаге разговора, ответ 'bye' — уйти, не закончив квест
 window.makeQuests = (T, scene, env) => {
   const { story, purse, heroes } = env, { hypot, abs } = Math, REWARD = 50, box = document.querySelector('#say');
-  if (!story.on) return null; const list = [window.questPurga(T, scene, env), window.questAlex(T, scene, env)].filter(Boolean); if (!list.length) return null;
+  if (!story.on) return null; const list = [window.questPurga(T, scene, env), window.questAlex(T, scene, env), window.questKogot(T, scene, env)].filter(Boolean); if (!list.length) return null;
   let now = null, step = null, over = false, t = 0, talk = null;
   const put = () => {
     const q = talk[step], h = heroes[now.hero]; box.innerHTML = step === 'end'
@@ -48,7 +50,7 @@ window.makeQuests = (T, scene, env) => {
       : `<section><h2>${q.who || h.name}</h2><p>${q.p}</p><div>${q.a.map(([text, to]) => `<button type="button" data-to="${to}">${text}</button>`).join('')}</div></section>`;
     box.querySelector('button').focus();
   };
-  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.to) { step = b.dataset.to; t = 0; if (step === 'end') { over = true; story.join(heroes[now.hero].look); purse.add(REWARD); env.onJoin(); } put(); } else api.close(); });
+  box.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.to === 'bye') return api.close(); /* разговор окончен, но квест ещё нет */ if (b.dataset.to) { step = b.dataset.to; t = 0; now.act?.(step); if (step === 'end') { over = true; story.join(heroes[now.hero].look); purse.add(REWARD); env.onJoin(); } put(); } else api.close(); });
   const api = {
     list, get now() { return now; }, get YOU() { return now.YOU; }, get open() { return step !== null; }, get step() { return step; }, get over() { return over; },
     // с кем можно поговорить прямо сейчас
@@ -165,4 +167,38 @@ window.questAlex = (T, scene, { world, town, story, heroes, SUN }) => {
     view(camera) { const wide = clamp(1.6 / camera.aspect, 1, 1.8), d = min(3 * wide, 3.45), x = (HIM.x + YOU.x) / 2; camera.position.set(x - .1, Y + 1.05, HIM.z + d); camera.lookAt(x, Y + .34, HIM.z); camera.fov = 2 * atan(tan(23 * PI / 180) * 3 * wide / d) * 180 / PI; camera.updateProjectionMatrix(); },
   };
   return quest;
+};
+
+/* ---------- Коготь: капитан пиратского корабля просит рыбу ---------- */
+window.questKogot = (T, scene, { world, story, heroes, bag }) => {
+  const { sin, min, max, abs, hypot, atan2, PI } = Math, wrap = a => a - 2 * PI * Math.round(a / (2 * PI)), clamp = (x, a, b) => min(b, max(a, x)); if (story.has('kogot') || !world.ship) return null;
+  /* числа, которые можно менять */
+  const FISH = 3;      // сколько рыбок просит Коготь
+  const A = window.SHIP, Y = A.deck, SEAT = .28, HIM = { x: A.x, z: A.z + 1.4, yaw: 0 }, YOU = { x: A.x, z: A.z + 3.5, yaw: PI }, KEY = 'dcm-kogot', body = heroes[2].cat, tag = window.nameTag({ name: 'Капитан' }); scene.add(tag);
+  let asked = false, life = 0; try { asked = localStorage.getItem(KEY) === 'рыба'; } catch {} // asked — уже попросил рыбу
+  const has = () => bag.count('fish') >= FISH, give = ['Вот, держи три рыбки!', 'give'];
+  return {
+    hero: 2, get who() { return asked ? 'Коготь' : 'Капитан'; }, HIM, YOU, y: Y, skill: 'мышка-бомба', fact: 'Коготь бьёт сильнее всех.', ready: () => true, get asked() { return asked; },
+    talk: name => ({
+      start: asked
+        ? has() ? { p: 'Стой! Чую... чую рыбу! Давай её сюда!', a: [give, ['Потом отдам', 'bye']] } : { p: `Ну? Где моя рыба? Три рыбки, я сказал! Сейчас у тебя ${bag.count('fish') || 'ни одной'}.`, a: [['Уже бегу!', 'bye']] }
+        : { who: 'Капитан', p: 'Гр-р-р! Кто вошёл в каюту капитана без стука?!', a: [[`Я ${name}. А ты кто?`, 'who'], ['Пойдём к нам в отряд!', 'squad']] },
+      who: { p: 'Капитан Коготь! Гроза семи морей... и одного причала. Чего тебе надо?', a: [['Пойдём к нам в отряд!', 'squad']] },
+      squad: { p: 'Ха! Даром пираты даже не чихают. Хочешь чего-то от меня — неси рыбу. Три рыбки!', a: [['А сам почему не поймаешь?', 'why'], ['Ладно, будет тебе рыба', 'deal']] },
+      why: { p: 'Сети дырявые, а железная лапа в воде ржавеет! А в магазин пирату нельзя: засмеют.', a: [['Ладно, будет тебе рыба', 'deal']] },
+      deal: { p: 'Три рыбки, и ни хвостом меньше! И не вздумай съесть их по дороге.', a: [...(has() ? [give] : []), ['Скоро вернусь!', 'bye']] },
+      give: { p: 'Хрум-хрум... М-м-м! Свежая! Ты держишь слово. Уважаю.', a: [['Так ты пойдёшь с нами?', 'yes']] },
+      yes: { p: 'Слово пирата крепче якоря! Если кто нападёт, выпущу мышку-бомбу. Бабах! Команда, корабль на вас!', a: [['Добро пожаловать в отряд!', 'end']] },
+    }),
+    act(step) { if (step === 'deal') { asked = true; try { localStorage.setItem(KEY, 'рыба'); } catch {} } if (step === 'give') bag.take('fish', FISH); },
+    end() { tag.visible = false; try { localStorage.removeItem(KEY); } catch {} },
+    update(dt, me, talk, t) {
+      life += dt; const far = hypot(me.x - HIM.x, me.z - HIM.z), cabin = A.room(me.x, me.z, me.y) === 'captain', on = cabin || (far < 12 && abs(me.y - Y) < 1.5), g = body.group; /* за закрытой дверью его не рисуем */ g.visible = on; tag.visible = on && !talk && far < 7 && far > 1.6 && cabin; tag.position.set(HIM.x, Y + SEAT + 1.65, HIM.z); if (!on) return;
+      const to = wrap(atan2(me.x - HIM.x, me.z - HIM.z) - HIM.yaw), see = far < 7 && abs(to) < 1.8, nod = talk ? sin(min(1, t * 1.6) * PI) ** 2 : 0, pose = window.CAT_POSES.sit(); pose.w = 1;
+      pose.neck = [pose.neck[0] + .12 * nod, pose.neck[1] + (see ? clamp(to, -1, 1) * .6 : .3 * sin(life * .5)), 0];
+      g.position.set(HIM.x, Y + SEAT, HIM.z); g.rotation.set(0, HIM.yaw, 0, 'YXZ'); body.animate({ pose, speed: 0, vy: 0, ground: true, turn: 0, sun: .35, floor: () => 0, lookX: 0, lookY: 0 }, dt);
+    },
+    // камера сбоку: видно обоих котов, стол с картой и рыбий скелет на стене
+    view(camera) { const wide = clamp(1.6 / camera.aspect, 1, 1.5), z = (HIM.z + YOU.z) / 2; camera.position.set(A.x + 3.25, Y + 1.2, z + .25); camera.lookAt(A.x, Y + .55, z + .02); camera.fov = min(75, 52 * wide); camera.updateProjectionMatrix(); },
+  };
 };

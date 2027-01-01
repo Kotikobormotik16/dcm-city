@@ -9,6 +9,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeB
   const SPEED = [1, 1, 1.06, 1.12, 1.2, 1.3]; // во сколько раз быстрее они бегут
   const PATROL = { город: 2, горы: 1, ферма: 1 }; // сколько полицейских гуляет рядом, когда всё спокойно
   const RUN = 8;                        // столько секунд даём полиции, чтобы добежать после вызова
+  const DOWN = 5, REST = 60;            // сколько секунд побеждённый пёс лежит, прежде чем убежать, и сколько потом не выходит на службу
   const HIDE = 6, COOL = 7;             // сколько секунд нужно прятаться, чтобы звёзды замигали, и сколько — чтобы погасла одна
 
   const box = document.querySelector('#stars'); box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.2L12 18l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>'.repeat(5);
@@ -23,7 +24,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeB
 
   // что полицейский спрашивает у города
   const T0 = {
-    ...town, known: false, get wanted() { return stars > 0; }, get speed() { return SPEED[stars]; },
+    ...town, lie: 1e9 /* сам не встаёт: проиграл — значит проиграл */, known: false, get wanted() { return stars > 0; }, get speed() { return SPEED[stars]; },
     turn: self => { const busy = units.filter(u => u.dog.on && ['рычит', 'прыгает', 'кусает'].includes(u.dog.state)); return busy.some(u => u.dog === self) || busy.length < TURNS[stars]; },
     struck: (self, ko) => crime(ko ? 3 : 1),
     // обход: следующая точка на тротуаре или на тропе
@@ -41,8 +42,19 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeB
     for (let i = 0; i < 12 && stars; i++) { const a = random() * 2 * PI, r = from + random() * (to - from), x = me.x + sin(a) * r, z = me.z + cos(a) * r; if (list.length < 3 && town.dry(x, z) && !town.housed(x, z, 1) && abs(world.ground(x, z) - me.y) < 16) list.push({ x, z }); }
     const good = list.filter(q => town.dry(q.x, q.z) && !people.seen(q.x, world.ground(q.x, q.z), q.z) && !units.some(u => u.dog.on && hypot(u.dog.at.x - q.x, u.dog.at.z - q.z) < 2)); return good[floor(random() * good.length)] || null;
   }
+  // побеждённый пёс больше не дерётся: полежал, встал и убежал подальше от игрока
+  function retreat(dt) {
+    for (const u of units) {
+      if (!u.dog.on || u.dog.alive) { u.down = 0; u.rest = max(0, (u.rest || 0) - dt); continue; }
+      u.rest = REST; u.down = (u.down || 0) + dt; const { at } = u.dog, far = (x, z) => hypot(x - me.x, z - me.z), l = far(at.x, at.z);
+      if (u.dog.state === 'лежит' && u.down > DOWN) {
+        const a = Math.atan2(at.x - me.x, at.z - me.z), goals = town.net.filter(n => { const q = hypot(n.x - at.x, n.z - at.z); return q > 25 && q < 75; }).map(n => [n.x, n.z]), run = goals.length ? goals.reduce((p, q) => far(...q) > far(...p) ? q : p) : [at.x + sin(a) * 60, at.z + cos(a) * 60];
+        u.dog.trail = null; u.dog.leave([run]);
+      } else if (u.down > DOWN + 2 && (l > 45 || (l > 14 && !people.seen(at.x, at.y, at.z)) || u.down > DOWN + 25)) u.dog.off();
+    }
+  }
   function call(from, to) { // вызываем ещё одного: сначала того, кто служит в этом месте
-    const here = place(), free = units.filter(u => !u.dog.on), pick = free.filter(u => u.s.place === here), rest = stars ? free : []; const pool = pick.length ? pick : rest; if (!pool.length) return false;
+    const here = place(), free = units.filter(u => !u.dog.on && !u.rest), pick = free.filter(u => u.s.place === here), rest = stars ? free : []; const pool = pick.length ? pick : rest; if (!pool.length) return false;
     const p = spot(from, to); if (!p) return false; const names = units.filter(u => u.dog.on).map(u => u.s.name), u = pool.reduce((a, b) => names.filter(n => n === b.s.name).length < names.filter(n => n === a.s.name).length ? b : a); // чтобы Капитанов и Кексов было поровну
     u.dog.place(p.x, p.z, Math.atan2(me.x - p.x, me.z - p.z)); Object.assign(u.dog, { node: p.node || null, prev: null, path: p.path || null, goal: null }); return true;
   }
@@ -51,7 +63,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, makeB
     units, crime, calm, get stars() { return stars; }, get known() { return T0.known; }, get heat() { return heat; }, get place() { return place(); }, call,
     get list() { return units.filter(u => u.dog.on).map(u => u.dog); },
     update(dt, cat, camera) { // cat — всё, что псу нужно знать о герое (смотри dog.js)
-      own(); const active = units.filter(u => u.dog.on); if (cat.ko && !wasKo) calm(); wasKo = cat.ko;
+      own(); retreat(dt); const active = units.filter(u => u.dog.on); if (cat.ko && !wasKo) calm(); wasKo = cat.ko;
       if ((slow -= dt) < 0) {
         slow = .2; const inside = !!world.rooms.here();
         if (stars) { // видит ли игрока хоть один пёс

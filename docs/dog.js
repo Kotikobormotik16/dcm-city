@@ -137,7 +137,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
       } else if (state === 'оглушена') { grip = 5; jaw = .2; if (t > stun) go(visible ? 'гонится' : 'сторожит'); }
       else if (state === 'лежит') { grip = 5; if (t > (town ? town.lie ?? 16 : LIE_TIME) && dist > 1.8) { hp = HEALTH; leapWait = 2; go(visible ? 'гонится' : 'сторожит'); } }
 
-      else if (state === 'уходит') { const p = this.exit[0]; if (!p) { this.off(); return; } const a = atan2(p[0] - at.x, p[1] - at.z); if (hypot(p[0] - at.x, p[1] - at.z) < .8) this.exit.shift(); walk(a, 6.5 * clamp(1.3 - abs(wrap(a - at.yaw)), .15, 1)); face = a; rate = 8; }
+      else if (state === 'уходит') { const p = this.exit[0]; if (!p) { this.off(); return; } const a = head(p[0], p[1]) ?? atan2(p[0] - at.x, p[1] - at.z); if (hypot(p[0] - at.x, p[1] - at.z) < .8) this.exit.shift(); walk(a, 6.5 * clamp(1.3 - abs(wrap(a - at.yaw)), .15, 1)); face = a; rate = 8; }
 
       /* движение */
       if (grip) { at.vx = near(at.vx, wx, grip, dt); at.vz = near(at.vz, wz, grip, dt); }
