@@ -301,7 +301,7 @@ window.startGame = (T) => {
   const canvas = $('#game'), menu = $('#menu');
   let drag = false, noLock = false;
   const play = () => { playing = started = true; menu.hidden = true; $('#bars').hidden = false; chart.hidden = !world.chart; canvas.focus(); };
-  const pause = () => { playing = false; pausedAt = performance.now(); atlas?.show(false); home?.cancel(); release(); $('#menu h1').textContent = 'Пауза'; $('#go').textContent = 'Продолжить'; menu.hidden = false; $('#go').focus(); };
+  const pause = () => { playing = false; pausedAt = performance.now(); atlas?.show(false); home?.cancel(); release(); $('#menu h1').textContent = 'Пауза'; $('#go').textContent = 'Продолжить'; if (!$('#done').hidden) page('done'); /* список достижений остался открытым: рисуем его заново, иначе там старые числа */ menu.hidden = false; $('#go').focus(); };
   // «Захват мыши»: курсор прячется, и камеру можно крутить без конца
   const capture = async () => { try { await canvas.requestPointerLock(); } catch { noLock = true; } };
   // После Esc браузер не даёт сразу спрятать курсор: он ждёт, пока игрок нажмёт кнопку. Поэтому игра уже идёт,
