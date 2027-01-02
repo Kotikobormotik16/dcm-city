@@ -24,6 +24,17 @@ window.makeTown = (world, { floorAt, close }) => {
   const net = nodes.filter(n => n.ok && n.to.length);
   const housed = (x, z, pad = 0) => walls.some(([a, b, w, d]) => abs(x - a) < w + pad && abs(z - b) < d + pad);
   const dry = (x, z) => ground(x, z) > 1 && !(world.water?.(x, z, ground(x, z)) > ground(x, z) + .25); // суша, а не вода
+  // можно ли здесь стоять на лапах: песок у самой воды ещё годится, а дальше глубоко
+  const firm = (x, z) => ground(x, z) > .15 && !(world.water?.(x, z, ground(x, z)) > ground(x, z) + .25);
+  // берег озера: на каком расстоянии от его середины начинается суша, по 48 сторонам
+  const P = world.pond, SIDES = 48, bank = Array.from({ length: SIDES }, (_, i) => { const a = i / SIDES * 2 * Math.PI; for (let r = P.r + 14; r > 3; r -= .25) if (!firm(P.x + sin(a) * r, P.z + cos(a) * r)) return r + 1.1; return 3; });
+  const shore = a => { const q = (a / (2 * Math.PI) % 1 + 1) % 1 * SIDES, i = Math.floor(q), f = q - i; return bank[i % SIDES] * (1 - f) + bank[(i + 1) % SIDES] * f; }, rim = (a, more = 0) => { const r = shore(a) + more; return [P.x + sin(a) * r, P.z + cos(a) * r]; };
+  // прямая дорога идёт через озеро? Тогда бежим вдоль берега в ту сторону, где ближе
+  function round(a, x, z) {
+    const px = a.x - P.x, pz = a.z - P.z, l = hypot(px, pz), dx = x - a.x, dz = z - a.z, d = hypot(dx, dz); if (l > 70 || d < 1) return null; let wet = false;
+    for (let s = 1; s < d && !wet; s += 1.5) { const u = px + dx / d * s, v = pz + dz / d * s, q = hypot(u, v); if (q < 32 && q < shore(Math.atan2(u, v)) - .6) wet = true; } if (!wet) return null;
+    const me = Math.atan2(px, pz), to = Math.atan2(x - P.x, z - P.z), turn = Math.atan2(sin(to - me), cos(to - me)); return rim(me + clamp(turn, -.4, .4), 1);
+  }
   // ближайшая точка сетки, лучше та, до которой можно дойти по прямой
   const nearest = (x, z) => { let best = null, far = 1e9; for (const n of net) { const l = hypot(n.x - x, n.z - z); if (l < far + 30 && l < 90) { const k = l + (l < 40 && clear(x, z, n.x, n.z, .2) ? 0 : 30); if (k < far) { far = k; best = n; } } } return best; };
   // самый короткий путь по сетке: каждый раз берём ближнюю точку и смотрим, куда из неё можно пойти (алгоритм Дейкстры)
@@ -34,11 +45,11 @@ window.makeTown = (world, { floorAt, close }) => {
     } if (!far.has(b)) return []; const out = [b]; while (out[0] !== a) out.unshift(from.get(out[0])); return out.map(n => [n.x, n.z]);
   }
   return {
-    net, clear, housed, dry, nearest, route, walls,
+    net, clear, housed, dry, firm, rim, nearest, route, walls,
     floor: (x, z, y) => floorAt(x, z, min(y, ground(x, z) + .5)),
     // куда бежать, чтобы попасть в x, z. null — прямо. who.trail — запомненный путь
     way(who, x, z) {
-      const a = who.at, now = performance.now(); if (clear(a.x, a.z, x, z)) { who.trail = null; return null; }
+      const a = who.at, now = performance.now(), lake = round(a, x, z); if (lake) { who.trail = null; return lake; } if (clear(a.x, a.z, x, z)) { who.trail = null; return null; }
       if (!who.trail || now > who.trail.old || hypot(x - who.trail.x, z - who.trail.z) > 7) { const s = nearest(a.x, a.z), e = nearest(x, z); who.trail = { x, z, old: now + 1500 + Math.random() * 500, list: s && e ? [...route(s, e), [x, z]] : [] }; }
       const L = who.trail.list; while (L.length > 1 && (hypot(L[0][0] - a.x, L[0][1] - a.z) < .9 || clear(a.x, a.z, L[1][0], L[1][1]))) L.shift(); return L[0] || null;
     },
@@ -52,8 +63,12 @@ window.makeTown = (world, { floorAt, close }) => {
           const dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1), l = hypot(dx, dz); if (l > 1e-6 && l < r) { at.x += dx / l * (r - l); at.z += dz / l * (r - l); } else if (l <= 1e-6) { const p = [x - b.x0, b.x1 - x, z - b.z0, b.z1 - z], k = p.indexOf(min(...p)); at[k < 2 ? 'x' : 'z'] += (k % 2 ? 1 : -1) * 5 * dt; }
         }
       }
-      if (!dry(at.x, at.z) && dry(wasX, wasZ)) { at.x = wasX; at.z = wasZ; }
-      const f = floorAt(at.x, at.z, base + .5); return f > base ? min(f, base + 6 * dt) : max(f, base - 8 * dt);
+      if (!firm(at.x, at.z)) {
+        if (firm(wasX, wasZ)) { if (firm(at.x, wasZ)) at.z = wasZ; else if (firm(wasX, at.z)) at.x = wasX; else { at.x = wasX; at.z = wasZ; } } // край воды: скользим вдоль берега
+        else { search: for (const r of [1.5, 3, 6, 12, 24]) for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; if (firm(at.x + sin(a) * r, at.z + cos(a) * r)) { at.x = wasX + sin(a) * 5 * dt; at.z = wasZ + cos(a) * 5 * dt; break search; } } } // всё-таки оказался в воде: выбирается на ближайший берег
+      }
+      const f = max(floorAt(at.x, at.z, base + .5), -.45); // по дну никто не ходит: в воде голова всегда наверху
+ return f > base ? min(f, base + 6 * dt) : max(f, base - 8 * dt);
     },
     tilt(at) { const s = sin(at.yaw) * .45, c = cos(at.yaw) * .45, k = (ground(at.x + s, at.z + c) - ground(at.x - s, at.z - c)) / .9; return abs(k) < .06 ? 0 : clamp(atan(k), -.7, .7); },
     roads,

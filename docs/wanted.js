@@ -34,6 +34,25 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, loot,
       const n = self.node || town.nearest(self.at.x, self.at.z); if (!n) return self.goal = [self.at.x + (random() - .5) * 8, self.at.z + (random() - .5) * 8]; const next = n.to.filter(m => m !== self.prev), m = next[floor(random() * next.length)] || n.to[0]; self.prev = n; self.node = m; return self.goal = [m.x, m.z];
     },
   };
+  /* ---------- кот в воде: псы окружают ---------- */
+  // Места на берегу. У озера — ровным кругом, у моря — дугой вдоль берега, как можно дальше друг от друга
+  const ring = { n: 0, x: 0, z: 0, lake: false, spots: [], t: 0 };
+  function circle(n, x, z) {
+    const P = world.pond, lake = hypot(x - P.x, z - P.z) < P.r + 8; if (ring.n === n && ring.lake === lake && (lake || hypot(ring.x - x, ring.z - z) < 7)) return; Object.assign(ring, { n, x, z, lake });
+    if (lake) { const a = Math.atan2(x - P.x, z - P.z); ring.spots = Array.from({ length: n }, (_, i) => town.rim(a + i / n * 2 * PI, .5)); }
+    else {
+      const all = []; for (let i = 0; i < 36; i++) { const a = i * PI / 18; for (let r = 1; r < 50; r++) if (town.firm(x + sin(a) * r, z + cos(a) * r)) { const q = r + 1.4, X = x + sin(a) * q, Z = z + cos(a) * q; if (town.firm(X, Z) && !town.housed(X, Z, .6)) all.push([X, Z, r]); break; } }
+      all.sort((a, b) => a[2] - b[2]); const good = all.filter(q => q[2] < (all[0]?.[2] || 0) + 16); ring.spots = good.splice(0, 1); while (ring.spots.length < n && good.length) { const far = q => min(...ring.spots.map(s => hypot(s[0] - q[0], s[1] - q[1]))), i = good.reduce((b, q, i) => far(q) > far(good[b]) ? i : b, 0); if (far(good[i]) < 1.6) break; ring.spots.push(good.splice(i, 1)[0]); }
+    }
+    // каждый бежит к своему месту: сначала выбирает тот, кому ближе всех
+    const dogs = units.filter(u => u.dog.alive).map(u => u.dog), free = [...ring.spots]; for (const d of dogs) d.spot = null; while (dogs.length && free.length) { let best = [1e9]; dogs.forEach((d, i) => free.forEach((s, j) => { const l = hypot(d.at.x - s[0], d.at.z - s[1]); if (l < best[0]) best = [l, i, j]; })); dogs.splice(best[1], 1)[0].spot = free.splice(best[2], 1)[0]; }
+  }
+  // где сейчас стоять псу. null — кот на суше, окружать не надо
+  T0.siege = self => ring.on ? self.spot || null : null;
+  function surround() {
+    const x = T0.known ? me.x : known.x, z = T0.known ? me.z : known.z; ring.on = stars > 0 && me.ko <= 0 && !world.lab?.inside && !world.rooms.here() && !town.firm(x, z) && world.ground(x, z) < .15; if (!ring.on) { ring.n = 0; return; }
+    const dogs = units.filter(u => u.dog.alive); circle(dogs.length, x, z); if (dogs.some(u => !u.dog.spot) && ring.spots.length >= dogs.length) { ring.n = 0; circle(dogs.length, x, z); }
+  }
   const own = () => { for (const c of people.cops.splice(0)) { const dog = window.makePolice(T, SUN, scene, { town: T0, body: c.body, look: window.DOG.clean(c.s.base) }), first = !units.some(u => u.s === c.s); dog.off(); units.push({ dog, s: c.s, bar: Object.assign(makeBar(first ? c.s.name : 'Полицейский'), { up: true }) }); } };
 
   // откуда прийти: не на глазах у игрока, но и не слишком далеко
@@ -75,11 +94,11 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, loot,
         const n = units.filter(u => u.dog.on && (!stars || u.dog.alive)).length; if (n < want) call(stars ? 20 : 26, stars ? 46 : 58);
       }
       if (stars) { if (T0.known) lost = 0; else if ((lost += dt) > HIDE + COOL) { lost = HIDE; set(stars - 1); heat = stars ? HEAT[stars - 1] : 0; if (!stars) { calm(); toast('Полиция тебя потеряла'); } } } box.classList.toggle('blink', stars > 0 && lost > HIDE - 2);
-      const seenCat = { ...cat, x: T0.known ? me.x : known.x, z: T0.known ? me.z : known.z };
+      surround(); const seenCat = { ...cat, x: T0.known ? me.x : known.x, z: T0.known ? me.z : known.z };
       // когда псов много, густая шерсть и тень достаются только ближним: так игра не тормозит
       active.map(u => [u.dog, camera.position.distanceTo(u.dog.chest)]).sort((a, b) => a[1] - b[1]).forEach(([dog], i) => { dog.rank = i; });
       for (const { dog } of active) if (dog.on) dog.update(dt, { ...seenCat, circles: cat.circles }, camera);
-      for (let i = 0; i < active.length; i++) for (let j = 0; j < i; j++) { const a = active[i].dog, b = active[j].dog, dx = a.at.x - b.at.x, dz = a.at.z - b.at.z, l = hypot(dx, dz) || 1e-6, k = (.95 - l) * min(1, 5 * dt) / 2; if (k > 0 && a.alive && b.alive) { a.at.x += dx / l * k; a.at.z += dz / l * k; b.at.x -= dx / l * k; b.at.z -= dz / l * k; } } // не стоят друг в друге
+      for (let i = 0; i < active.length; i++) for (let j = 0; j < i; j++) { const a = active[i].dog, b = active[j].dog, dx = a.at.x - b.at.x, dz = a.at.z - b.at.z, l = hypot(dx, dz) || 1e-6, k = (.95 - l) * min(1, 5 * dt) / 2; if (k > 0 && a.alive && b.alive) for (const [d, s] of [[a, 1], [b, -1]]) { const X = d.at.x + s * dx / l * k, Z = d.at.z + s * dz / l * k; if (town.firm(X, Z)) { d.at.x = X; d.at.z = Z; } } } // не стоят друг в друге
       for (const u of units) if (u.dog.on || u.bar.up) { u.bar.up = u.dog.on; u.bar.update(max(0, u.dog.hp), u.dog.full, u.dog.top, camera, u.dog.alive && (u.dog.hp < u.dog.full || (stars > 0 && (u.dog.warn || u.dog.seek))), dt, u.dog.warn ? 'warn' : u.dog.seek ? 'seek' : ''); }
     },
   };

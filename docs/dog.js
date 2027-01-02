@@ -83,6 +83,8 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
       const head = (x, z) => { const p = town?.way(self, x, z); return p ? atan2(p[0] - at.x, p[1] - at.z) : null; };
       const calm = () => town ? town.wanted && !cat.ko ? 'ищет' : 'сторожит' : cat.hidden && inside(seenX, seenZ) ? 'ищет' : 'сторожит'; // что делать, если кота не видно
       if (!visible && ['гонится', 'рычит'].includes(state)) { go(calm()); wait = 1.2; goX = seenX; goZ = seenZ; }
+      const post = town?.siege?.(self); // кот в воде: у каждого пса своё место на берегу
+      if (post && ['сторожит', 'гонится', 'рычит', 'ищет'].includes(state)) { tricks.stop(); go('окружает'); } else if (!post && state === 'окружает') { fresh = true; go(visible ? 'гонится' : calm()); wait = .5; goX = seenX; goZ = seenZ; }
       if (cat.ko && !lost && dist < 14) brag = 1; lost = cat.ko; // запомнили, что победили
 
       if (state === 'сторожит') { // ходит между точками, а если кот рядом с зоной — следит за ним
@@ -105,6 +107,9 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
         else if (l < .5) { if ((wait -= dt) <= 0) { wait = .7 + Math.random() * .6; const b = Math.random() * 2 * PI, r = town ? 3 + Math.random() * 11 : 1 + Math.random() * 1.2; goX = seenX + sin(b) * r; goZ = seenZ + cos(b) * r; if (!town) { goX = clamp(goX, zone.x0 + .9, zone.x1 - .9); goZ = clamp(goZ, zone.z0 + .9, zone.z1 - .9); } else if (!town.dry(goX, goZ)) { goX = at.x; goZ = at.z; } } }
         else if (town) { const w = head(goX, goZ) ?? a, far = hypot(seenX - at.x, seenZ - at.z) > 14; walk(w, (far ? 4 : 2.4) * clamp(1.2 - abs(wrap(w - at.yaw)), .15, 1)); face = w; rate = 6; if ((fell += dt) > 9) { fell = 0; goX = at.x; goZ = at.z; } }
         else { walk(a, 1.7 * clamp(1.2 - abs(wrap(a - at.yaw)), .15, 1)); face = a; rate = 5; }
+      } else if (state === 'окружает') { // бежит к своему месту, а там следит за котом и лает
+        const l = hypot(post[0] - at.x, post[1] - at.z), a = head(post[0], post[1]) ?? atan2(post[0] - at.x, post[1] - at.z); if (l > (done ? 1.6 : .5)) { done = false; face = a; rate = 8; walk(a, min(CHASE * 1.25 * town.speed, .8 + l * 1.6) * clamp(1.3 - abs(wrap(a - at.yaw)), .15, 1)); jaw = .14; }
+        else { done = true; face = to; rate = 5; const q = (t + at.x * .7) % 2.4; jaw = q < .15 || (q > .3 && q < .45) ? .6 : .12; if (q < .05) bark('hello', 3 + Math.random() * 3); }
       } else if (state === 'гонится') {
         face = to; jaw = .16;
         const ahead = abs(wrap(to - at.yaw));
