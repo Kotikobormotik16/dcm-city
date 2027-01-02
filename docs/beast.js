@@ -310,6 +310,8 @@ function animate(s,dt){A.t+=dt;const t=A.t,P=s.pose,pw=P?P.w:0;if(P&&P.run)s={..
   if(hit){const M=!spin&&!at.both&&at.move||MOVE;z=mix(z,mix(M.z[0],M.z[1],swing),hit);y=mix(y,mix(M.y[0],M.y[1],swing)+.12*sin(PI*swing),hit);curl=mix(curl,mix(1.2,-.35,swing),hit)}
   if(front&&at!==undefined){CLAWS[l.n[1]].scale.setScalar(max(.001,hit*ss(.1,.3,p)));BN[l.n+0].rotation.z=hit*l.s*(spin?mix(1.3,-.05,swing):at?.both?mix(.3,-.12,swing):mix((at?.move||MOVE).out[0],(at?.move||MOVE).out[1],swing))+wide*(1-hit)}
   const fz=foot[2]+z*u,fl=s.ground?clamp(s.floor(l.s*foot[0],fz),-.13,.09):0;A.flat[i]=near(A.flat[i],fl,18,dt);
+  // лапа только что коснулась земли: сообщаем, где именно, — там останется след (prints.js)
+  const down=s.ground&&p<duty&&mv>.3&&pw<.3&&!ko;if(down&&!l.down&&s.step)s.step(l.s*foot[0],fz,front);l.down=down;
   const fy=foot[1]+max(y,0)*u+A.flat[i]*(1-air)*(1-hit)*(1-ko),b=j=>BN[l.n+j];
   Mi.copy(par).invert();
   if(front){v3.set(l.s*foot[0],fy,fz).applyMatrix4(Mi);const S=C[0],E1=C[1],sy=S[1]-o[1],sz=S[2]-o[2],[f1,f2]=reach(sy,sz,v3.y,v3.z,len2(S,E1),len2(E1,foot),1);

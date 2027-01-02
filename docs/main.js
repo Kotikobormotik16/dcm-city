@@ -959,6 +959,7 @@ window.startGame = (T) => {
   function gather() { if (YARD) { mob = [dog]; return; } for (const k of keepers) if (k.alive) k.sync(); mob = [...(world.lab?.mob || []), ...wanted.list, ...(quest?.mob || []), ...people.near(12), ...keepers].filter(q => q.alive && hypot(q.at.x - me.x, q.at.z - me.z) < 12); victimBar.update(victim?.hp ?? 0, 60, victim?.top || nowhere, camera, !!victim?.alive && victim.hp < 60, .016); }
   const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail, squad: story.has });
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
+  if (world.surface) window.makePrints(T, scene, { ground: land, slope: world.slope, surface: world.surface, SUN });
   carts = world.rooms && world.kit.places.stops ? window.makeCarts(T, scene, { world, land, floor: floorAt, close, purse, toast, dust, mob: () => mob }) : null;
   fishing = world.rooms && world.pond ? window.makeFishing(T, scene, { world, land, floor: floorAt, bag, purse, toast, onCatch: () => { deeds.sum.fish++; } }) : null;
   /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */
@@ -992,7 +993,7 @@ window.startGame = (T) => {
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     hear(dt); deeds?.update(dt); cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
-    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0 && !faint, dash: dash.left > 0, attack, speed: ride?.cart ? 0 : speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
+    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0 && !faint, dash: dash.left > 0, attack, speed: ride?.cart ? 0 : speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, step: me.swim || ride || cling > .3 ? null : (x, z, front) => window.PRINTS.step(cat.group, x, z, { front, wet: me.wet / WET_TIME * 1.4 }), lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
@@ -1002,7 +1003,7 @@ window.startGame = (T) => {
     const f = floorUnder(me.y + .1), up = me.y - f;
     spot.visible = f > -9; spot.position.set(me.x, f + .012, me.z); spot.rotation.y = me.yaw; spot.rotation.x = -PI / 2 - tilt; spot.scale.setScalar(1 + up * .12); spot.material.opacity = .5 / (1 + up * .55);
     const high = YARD ? 0 : me.y, away = YARD ? 28 : 45; sun.target.position.set(me.x, high, me.z); sun.position.set(me.x + SUN[0] * away, high + SUN[1] * away, me.z + SUN[2] * away);
-    sellers?.update(dt, me); home?.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, circles: circles() }, camYaw); mail?.update(dt, me, cat, HEROES[hero].look, hide.k); carts?.update(dt, me); fishing?.update(dt, me, cat, !!(attack || ride || idle.on || me.ko > 0 || me.swim || !me.ground && me.vy > 1 || dash.left > 0 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)); atlas?.update(me, mail?.job && mail.place(mail.job.id)); quest?.push(me); if (!ride) carts?.block(me, circles); quest?.update(dt, me); crew?.push(me); crew?.update(dt, me, camera); lookAround(); countBoost(dt); renderer.render(scene, camera);
+    sellers?.update(dt, me); home?.update(dt, { x: me.x, y: me.y, z: me.z, yaw: me.yaw, circles: circles() }, camYaw); mail?.update(dt, me, cat, HEROES[hero].look, hide.k); carts?.update(dt, me); window.PRINTS.update(dt, me, world.weather?.now.rain); fishing?.update(dt, me, cat, !!(attack || ride || idle.on || me.ko > 0 || me.swim || !me.ground && me.vy > 1 || dash.left > 0 || keys.KeyW || keys.KeyA || keys.KeyS || keys.KeyD)); atlas?.update(me, mail?.job && mail.place(mail.job.id)); quest?.push(me); if (!ride) carts?.block(me, circles); quest?.update(dt, me); crew?.push(me); crew?.update(dt, me, camera); lookAround(); countBoost(dt); renderer.render(scene, camera);
     showBar('#hp', me.hp, HEALTH); showBar('#stamina', me.stamina, STAMINA); skillBar();
     targetBar.update(target.hp, target.full, target.top, camera, started && target.state !== 'лежит', dt);
     dogBar.update(dog.hp, dog.full, dog.top, camera, started && dog.alive, dt, dog.warn ? 'warn' : dog.seek ? 'seek' : '');

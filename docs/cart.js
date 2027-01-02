@@ -12,7 +12,7 @@ window.makeCarts = (T, scene, { world, land, floor, close, purse, toast, dust, m
   const art = window.makeWagon(T), PAIRS = [['grey', 'brown'], ['sand', 'white'], ['dark', 'grey'], ['ginger', 'sand']]; // каких мышей запрягли на каждой остановке
 
   /* ---------- повозки стоят на остановках ---------- */
-  const list = world.kit.places.stops.map(s => ({ stop: s, x: s.cart[0], z: s.cart[1], y: land(...s.cart), yaw: s.yaw, v: 0, roll: 0, pitch: 0, bank: 0, view: null, paid: false })); let on = null, t = 0, step = 0, stuck = 0, said = -9;
+  const list = world.kit.places.stops.map(s => ({ stop: s, x: s.cart[0], z: s.cart[1], y: land(...s.cart), yaw: s.yaw, v: 0, roll: 0, pitch: 0, bank: 0, view: null, paid: false })); let on = null, t = 0, step = 0, rut = 0, stuck = 0, said = -9;
   for (const q of list) setTimeout(() => lie(q, 0), 0);
   const SEAT = .5; let hop = null; // SEAT — на какой высоте сидит кот, hop — прыжок в повозку или из неё
   const say = text => { if (t - said > 2.5) { said = t; toast(text); } };
@@ -74,6 +74,7 @@ window.makeCarts = (T, scene, { world, land, floor, close, purse, toast, dust, m
     if (abs(q.v) > .05) { const no = bad(q); if (no) { say(no); [q.x, q.z] = old; q.v *= -.15; } }
     lie(q, dt);
     const S1 = floor(q.x + cos(q.yaw) * .55, q.z - sin(q.yaw) * .55, q.y + .5), S2 = floor(q.x - cos(q.yaw) * .55, q.z + sin(q.yaw) * .55, q.y + .5); q.bank = near(q.bank, clamp(atan((S1 - S2) / 1.1), -.3, .3) + q.steer * q.v * .008, 9, dt);
+    if ((rut += abs(q.v) * dt) > .24) { for (const o of [.6, -.6]) window.PRINTS.wheel(q.x + cos(q.yaw) * o - sin(q.yaw) * .05, q.z - sin(q.yaw) * o - cos(q.yaw) * .05, q.y, q.yaw, rut * 1.04); rut = 0; } // колея
     if ((step += abs(q.v) * dt) > .75) { step = 0; window.SOUND.nature?.one(ground, .2, { rate: 1.45 }); } if (random() < dt * .09 * (abs(q.v) > 3 ? 1 : .2)) window.SOUND.cry('mouse', 'hello', { at: q, gap: 4, gain: .6 });
     Object.assign(me, { x: q.x - sin(q.yaw) * .12, z: q.z - cos(q.yaw) * .12, y: q.y + SEAT + (q.view?.y || 0), vx: sin(q.yaw) * q.v, vz: cos(q.yaw) * q.v, vy: 0, yaw: q.yaw, turn: 0, ground: true, fell: 0, sprint: false, swim: false });
   }

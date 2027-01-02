@@ -170,7 +170,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
       if (state === 'лежит') top.y = at.y + 1;
       if (town) { body.group.visible = (shown || far < 9) && camera.position.distanceTo(chest) > .95; /* пёс прямо перед камерой закрыл бы весь экран */ body.group.rotation.x = -town.tilt(at); body.shade(far < 16 && !(self.rank > 2)); if (!body.group.visible) return; skip += dt; if (far > 22 && (self.tick = !self.tick)) return; dt = skip; skip = 0; } // далеко — двигаем лапами через кадр
       const look = wrap(to - at.yaw), air = state === 'прыгает';
-      body.animate({ burn: this.burn, frost: min(1, chill * 2) * 1.8, speed: hypot(at.vx, at.vz), vy: at.vy, ground: !air, turn: at.turn, sun: town?.sun ?? 1, floor: () => 0, /* лапы стоят на ровном */ lookX: !pose && dist < 8 && abs(look) < 1.8 ? look : 0, lookY: dist < 8 ? clamp((cat.y - base - .45) / dist, -.4, .5) : 0,
+      body.animate({ step: town ? (x, z, front) => window.PRINTS.step(body.group, x, z, { front, dog: true }) : null, burn: this.burn, frost: min(1, chill * 2) * 1.8, speed: hypot(at.vx, at.vz), vy: at.vy, ground: !air, turn: at.turn, sun: town?.sun ?? 1, floor: () => 0, /* лапы стоят на ровном */ lookX: !pose && dist < 8 && abs(look) < 1.8 ? look : 0, lookY: dist < 8 ? clamp((cat.y - base - .45) / dist, -.4, .5) : 0,
         growl: state === 'рычит', bite: state === 'кусает' ? min(1, t / BITE_TIME) : 0, pose, ko: state === 'лежит', jaw, wag }, dt);
       // если собаку не видно, шерсть не рисуем; издалека рисуем меньше шерстинок
       body.detail(shown ? town ? min(clamp(7 / far, .16, 1), self.rank > 5 ? .2 : self.rank > 1 ? .32 : .56) : clamp(4.2 / far, .22, 1) : 0);

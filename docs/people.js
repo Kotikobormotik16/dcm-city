@@ -209,7 +209,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     if (!g.visible) return; q.late = (q.late || 0) + dt; q.beat = (q.beat || 0) + 1; if (q.beat % (far > 30 ? 3 : far > 15 ? 2 : 1)) return; const step = q.late; q.late = 0; // далёкие шевелятся через кадр: так быстрее
     if (pose) q.pose = pose; q.w = near(q.w, pose ? 1 : 0, 5, step); const P = q.w > .02 && q.pose ? { ...q.pose, w: q.w } : null, look = wrap(to - at.yaw), sees = close && abs(look) < 1.7 && q.state !== 'спит' && !me.hidden;
     if (P && q.state !== 'спит') P.neck = [P.neck[0], P.neck[1] + (sees ? clamp(look, -.9, .9) * .5 : .25 * sin(q.life * .5)), 0];
-    body.animate({ burn: q.burn, speed: hypot(at.vx, at.vz) / k, vy: 0, ground: true, turn, sun: still ? .25 : 1, floor: () => 0, lookX: P ? 0 : sees ? look : .5 * sin(q.life * .45), lookY: sees ? .1 : 0, pose: P, ko: q.state === 'лежит', jaw, wag }, step);
+    body.animate({ step: still ? null : (x, z, front) => window.PRINTS.step(g, x, z, { front, dog: q.dog }), burn: q.burn, speed: hypot(at.vx, at.vz) / k, vy: 0, ground: true, turn, sun: still ? .25 : 1, floor: () => 0, lookX: P ? 0 : sees ? look : .5 * sin(q.life * .45), lookY: sees ? .1 : 0, pose: P, ko: q.state === 'лежит', jaw, wag }, step);
     body.detail(shown ? clamp(6.5 / far, .14, 1) * (far > 5 ? window.TUNE?.crowd ?? 1 : 1) : 0); // на слабом компьютере у далёких жителей шерстинок меньше, но они толще
   }
 };
