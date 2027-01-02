@@ -20,6 +20,25 @@ window.FURNITURE = {
   rug: { size: [1.9, 1.3], h: .03, flat: true, build(F, Q) { Q.rug(F, 1.9, 1.3, '#8a4f44'); } },
   basket: { size: [1.02, 1.02], h: .35, rest: true, build(F, Q) { Q.basket(F, '#6d7a4e'); } },
   bed: { size: [1.7, 1.7], h: .3, rest: true, build(F, Q) { Q.bed(F, '#4f6b73', .68); } },
+  // вещи странствующего торговца
+  aquarium: { size: [1.2, .62], h: 1.05, build(F, Q, K) {
+    F.put('wood', K.box(1, 1, 1), '#5a4636', [0, .22, 0], { s: [1.16, .44, .56] }).put('wood', K.box(1, 1, 1), '#3f3026', [0, .46, 0], { s: [1.2, .05, .6] }).put('wood', K.box(1, 1, 1), '#3f3026', [0, 1.02, 0], { s: [1.2, .05, .6] }).solid(0, 0, 0, 1.2, 1.05, .6);
+    F.put('plain', K.box(1, 1, 1), '#dcc38a', [0, .52, 0], { s: [1.12, .08, .52], ao: false }); for (const [x, z, h, c] of [[-.42, .1, .3, '#3f8a4a'], [-.36, -.08, .38, '#4f9a52'], [.44, -.1, .26, '#3f8a4a'], [.38, .12, .34, '#62a84e']]) F.put('plain', K.cyl(.006, .018, 1, 6), c, [x, .54 + h / 2, z], { s: [1, h, 1], r: [0, 0, x * .3], ao: false });
+    F.put('plain', K.ball(.07, 10), '#8d8a84', [.12, .58, -.1], { s: [1.5, .8, 1], ao: false }); for (const [x, y, z, k, c, r] of [[-.12, .8, .06, 1, '#f08a3a', .3], [.2, .72, .1, .8, '#e0c03e', 2.8], [.02, .9, -.08, .7, '#d4506a', -.2]]) { const a = Math.cos(r), b = -Math.sin(r); F.put('plain', K.ball(.07, 12), c, [x, y, z], { s: [1.5 * k, .85 * k, .5 * k], r: [0, r, 0], ao: false }).put('plain', K.cyl(.002, .055, .08, 4), c, [x - a * .13 * k, y, z - b * .13 * k], { s: [k, k, .3 * k], r: [0, r, -Math.PI / 2], ao: false }); for (const s of [-1, 1]) F.put('plain', K.ball(.011, 6), '#101010', [x + (a * .07 - b * .03 * s) * k, y + .015, z + (b * .07 + a * .03 * s) * k], { ao: false }); }
+    F.put('glass', K.box(1, 1, 1), '#58b8d8', [0, .76, 0], { s: [1.14, .5, .54], ao: false });
+  } },
+  globe: { size: [.6, .6], h: .95, build(F, Q, K) {
+    F.put('wood', K.cyl(.24, .27, .06, 20), '#6d4f34', [0, .03, 0]).put('wood', K.cyl(.035, .05, .34, 10), '#8a6f3a', [0, .22, 0]).put('plain', K.ring(.3, .016, 30, 6), '#c9a04a', [0, .66, 0], { r: [0, 0, .4], ao: false }).put('plain', K.ball(.26, 26), '#3f7fa8', [0, .66, 0], { ao: false }).solid(0, 0, 0, .5, .92, .5);
+    for (const [a, b, r] of [[.3, .5, .13], [.75, .2, .1], [.55, -.25, .12], [2.2, .35, .15], [2.7, -.05, .1], [3.5, .5, .09], [4.2, -.3, .14], [4.7, .25, .12], [5.5, -.5, .08], [1.4, -.55, .07], [0, 1.45, .1], [0, -1.4, .11]]) F.put('plain', K.ball(1, 14), Math.abs(b) > 1 ? '#e8eef0' : '#6d9a4a', [Math.cos(a) * Math.cos(b) * .2, .66 + Math.sin(b) * .2, Math.sin(a) * Math.cos(b) * .2], { s: [r * .85, r * .7, r * .85], ao: false });
+  } },
+  mushroom: { size: [.62, .62], h: .62, build(F, Q, K) {
+    for (const [x, z, h, r, c] of [[0, 0, .42, .24, '#37b8a8'], [.2, .13, .24, .13, '#58d8c4'], [-.17, .17, .17, .1, '#48c8b6']]) { F.put('plain', K.cyl(.05, .075, 1, 12), '#e6dcc4', [x, h / 2, z], { s: [r * 3.4, h, r * 3.4], ao: false }).put('glow', K.lathe('cap', [[0, .62], [.35, .57], [.68, .4], [.92, .16], [1, 0], [.8, -.05], [0, .02]], 24), c, [x, h, z], { s: r, ao: false }); for (let i = 0; i < 7; i++) { const a = i * 2.4, q = .25 + .09 * i; F.put('glow', K.ball(.1, 8), '#d8fff6', [x + Math.cos(a) * r * q, h + r * (.6 - q * q * .6), z + Math.sin(a) * r * q], { s: [r * .8, r * .35, r * .8], ao: false }); } }
+    F.put('plain', K.ball(.3, 14), '#4f6a3a', [0, 0, 0], { s: [1, .2, 1] }).round(0, 0, 0, .22, .5);
+  } },
+  spyglass: { size: [.8, .9], h: 1.1, build(F, Q, K) {
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + .5; F.put('wood', K.cyl(.018, .024, .86, 8), '#6d4f34', [Math.sin(a) * .17, .39, Math.cos(a) * .17], { r: [-Math.cos(a) * .42, 0, Math.sin(a) * .42] }); }
+    const t = [Math.PI / 2 - .35, 0, 0], at = d => [0, .86 + Math.sin(.35) * d, Math.cos(.35) * d]; for (const [d, r, h, c] of [[-.3, .05, .3, '#c9a04a'], [0, .065, .36, '#8a5a2a'], [.28, .08, .24, '#c9a04a'], [.41, .092, .04, '#e0c070'], [-.46, .06, .04, '#4a3a2c']]) F.put('plain', K.cyl(r, r, h, 20), c, at(d), { r: t, ao: false }); F.put('plain', K.ball(.045, 10), '#a87a2e', [0, .79, 0], { ao: false }).solid(0, 0, 0, .3, 1, .3);
+  } },
   sofa: { size: [1.75, .86], h: .7, rest: true, build(F, Q) { Q.sofa(F, 1.7, '#8a5a6a'); } },
 };
 

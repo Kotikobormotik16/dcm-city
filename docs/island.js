@@ -316,20 +316,20 @@ window.makeIsland = (T, SUN, clock) => {
   // Травы на весь остров не хватило бы никакой видеокарты. Поэтому кустики есть только рядом с котом
   // и незаметно перепрыгивают вперёд, когда он бежит.
   const heightTex = new T.DataTexture(H, NV, NV, T.RedFormat, T.FloatType); heightTex.needsUpdate = true;
-  const AREA = 34, TUFTS = 13000, grassU = { uT: { value: 0 }, uC: { value: new T.Vector3() }, uMask: landU.uMask, uDet: landU.uDet, uH: { value: heightTex }, uAll: LG.all };
+  const AREA = 34, TUFTS = 13000, grassU = { uT: { value: 0 }, uC: { value: new T.Vector3() }, uMask: landU.uMask, uDet: landU.uDet, uH: { value: heightTex }, uAll: LG.all, uBald: { value: new T.Vector3() } }; // uBald — вытоптанная полянка: x, z и радиус, травы там нет
   {
     const g = new T.InstancedBufferGeometry(), P = [], B = [], I = [];
     for (let b = 0; b < 4; b++) { const a = b * 1.7 + .3, dx = cos(a), dz = sin(a), lean = .1 + b * .03, h = .2 + (b % 3) * .06, o = P.length / 3; for (const [w, t] of [[-.02, 0], [.02, 0], [-.013, .55], [.013, .55], [0, 1]]) { P.push(dx * w + dz * (lean * t * t + .03 * b), h * t, dz * w - dx * (lean * t * t + .03 * b)); B.push(t); } I.push(o, o + 1, o + 2, o + 2, o + 1, o + 3, o + 2, o + 3, o + 4); }
     g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setAttribute('aT', new T.Float32BufferAttribute(B, 1)); g.setIndex(I);
     const S = new Float32Array(TUFTS * 4); for (let i = 0; i < S.length; i++) S[i] = rnd(); g.setAttribute('aS', new T.InstancedBufferAttribute(S, 4)); g.instanceCount = TUFTS;
     const m = new T.Mesh(g, new T.ShaderMaterial({ side: T.DoubleSide, uniforms: grassU,
-      vertexShader: `attribute float aT; attribute vec4 aS; uniform float uT; uniform vec3 uC; uniform sampler2D uMask, uDet, uH; varying vec3 vC;
+      vertexShader: `attribute float aT; attribute vec4 aS; uniform float uT; uniform vec3 uC, uBald; uniform sampler2D uMask, uDet, uH; varying vec3 vC;
         float hAt(ivec2 q){ return texelFetch(uH, clamp(q, 0, ${CELLS}), 0).r; }
         void main(){
           vec2 p = mod(aS.xy * ${AREA.toFixed(1)} - uC.xz, ${AREA.toFixed(1)}) - ${(AREA / 2).toFixed(1)} + uC.xz, u = (p + ${HALF.toFixed(1)}) / ${CELL.toFixed(2)}, f = fract(u); ivec2 i = ivec2(floor(u));
           float a = hAt(i), b = hAt(i + ivec2(1, 0)), c = hAt(i + ivec2(0, 1)), d = hAt(i + 1), y = f.x + f.y < 1. ? a + (b - a) * f.x + (c - a) * f.y : d + (c - d) * (1. - f.x) + (b - d) * (1. - f.y);
           vec3 w = textureLod(uMask, p / ${SIZE.toFixed(1)} + .5, 0.).rgb; float steep = max(abs(b - a), abs(c - a)) / ${CELL.toFixed(2)}, big = clamp((textureLod(uDet, p * .013 + .7, 3.5).r - .46) * 2.2 + (textureLod(uDet, p * .013 + .7, 3.5).g - .45) * 1.6 + .42, 0., 1.);
-          float s = step(w.r + w.g + w.b, .18 + aS.w * .15) * smoothstep(1.7, 2.3, y) * smoothstep(28., 20., y) * smoothstep(.75, .5, steep) * smoothstep(${(AREA / 2).toFixed(1)}, ${(AREA / 2 - 5).toFixed(1)}, distance(p, uC.xz)) * (.65 + aS.z * .8);
+          float s = step(w.r + w.g + w.b, .18 + aS.w * .15) * smoothstep(1.7, 2.3, y) * smoothstep(28., 20., y) * smoothstep(.75, .5, steep) * smoothstep(${(AREA / 2).toFixed(1)}, ${(AREA / 2 - 5).toFixed(1)}, distance(p, uC.xz)) * (.65 + aS.z * .8) * smoothstep(uBald.z - .5, uBald.z + .3, distance(p, uBald.xy) + step(uBald.z, 0.) * 9.);
           float r = aS.w * 6.28; vec3 q = position * s; q.xz = mat2(cos(r), sin(r), -sin(r), cos(r)) * q.xz; q.xz += vec2(.05, .03) * aT * aT * s * sin(uT * 1.8 + p.x * .5 + p.y * .4 + aS.z * 2.);
           vec2 away = p - uC.xz; q.xz += normalize(away + .001) * aT * s * .16 * smoothstep(.55, .1, length(away)); // под лапами трава приминается
           float flower = step(.99, aS.z) * step(.9, aT); vec3 pet = aS.w < .5 ? vec3(.62, .6, .54) : vec3(.5, .42, .14);
@@ -388,7 +388,7 @@ window.makeIsland = (T, SUN, clock) => {
   };
   return {
     water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
-    lane, paths: ROADS, scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
+    lane, paths: ROADS, bald: (x, z, r) => grassU.uBald.value.set(x, z, r), scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
     // по чему идёт кот: от этого зависит звук шагов. И близко ли море (1 — у самой воды, 0 — далеко)
     weather, eye: EYE, surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
     start: [0, ground(0, 129), 129],
