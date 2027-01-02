@@ -47,8 +47,30 @@ window.makeMail = (T, scene, { world, bag, purse, sellers }) => {
   // высота спины у каждого кота своя: Пурга пушистая, а Алекс маленький
   const BACK = { felix: .7, purga: .69, kogot: .68, alex: .66 };
   let worn = null, where = null; // worn — посылка на спине, where — у какого кота
-  function wear(cat, look) { if (worn && (where !== cat || worn.name !== job?.kind)) { worn.removeFromParent(); worn = null; } if (job && !worn) { worn = shapes[job.kind].clone(); worn.name = job.kind; cat.load(worn, BACK[look]); where = cat; } }
+  function wear(cat, look) { if (worn && (where !== cat || worn.name !== job?.kind)) { worn.removeFromParent(); worn = null; } if (job && job.kind !== 'letter' && !worn) { worn = shapes[job.kind].clone(); worn.name = job.kind; cat.load(worn, BACK[look]); where = cat; } }
   let gift = null; // посылка, которую оставили у двери
+
+  /* ---------- кот берёт посылку зубами и закидывает на спину, а у двери ставит на землю. Письмо несёт во рту ---------- */
+  const { min, max, cos } = Math, ss = (a, b, x) => { const k = min(1, max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); }, mixV = new T.Vector3(), A = new T.Vector3(), M = new T.Vector3(), B = new T.Vector3(), size = new T.Vector3();
+  const LONG = 1.5; let move = null, air = null, chew = null; // move — что кот делает: { give, t, kind, x, y, z }, air — посылка в воздухе, chew — письмо во рту
+  const TALL = { letter: .02, parcel: .2, parcel_big: .3 }; // на какой высоте у посылки бантик: за него кот её и держит
+  function start(give, kind) { air?.removeFromParent(); air = shapes[kind].clone(); air.visible = false; scene.add(air); move = { give, kind, t: 0, set: false }; }
+  // поза: наклонился, взял, выпрямился и повернул голову к спине. Ноги свободны, поэтому можно идти
+  function pose() {
+    if (!move) return null; const t = move.give ? LONG - move.t : move.t, low = ss(0, .32, t) * (1 - ss(.5, .85, t)), back = move.kind === 'letter' ? 0 : ss(.65, .95, t) * (1 - ss(1.15, 1.45, t));
+    return { w: ss(0, .12, t) * (1 - ss(LONG - .15, LONG, t)), y: -.07 * low, hip: .1 * low, chest: .22 * low - .05 * back, neck: [.62 * low - .25 * back, .75 * back, 0], head: [.3 * low - .1 * back, .75 * back, -.1 * back], jaw: .35 * ss(.05, .25, t) * (1 - ss(.34, .42, t)) + .3 * ss(.95, 1.05, t) * (1 - ss(1.1, 1.25, t)), tail: .5 * low, side: 0 };
+  }
+  function carryOn(dt, me, cat, door) {
+    const letter = (move?.kind || job?.kind) === 'letter'; cat.head.updateWorldMatrix(true, false); cat.head.localToWorld(M.set(0, -.5, 1.28));
+    // письмо во рту висит на мордочке
+    if (job?.kind === 'letter' && !move) { if (!chew) { chew = shapes.letter.clone(); scene.add(chew); } chew.position.copy(M); chew.position.y -= .015; cat.head.getWorldQuaternion(chew.quaternion); chew.visible = cat.group.visible; } else if (chew) { chew.removeFromParent(); chew = null; }
+    if (!move) return; move.t += dt; const t = move.give ? LONG - move.t : move.t, tall = TALL[move.kind], s = sin(me.yaw), c = cos(me.yaw);
+    if (!move.set && (!move.give || t < .6)) { move.set = true; const q = move.give && door && hypot(door.x - me.x, door.z - me.z) < 1.1 ? .5 : .62; A.set(me.x + s * q, me.y + .01, me.z + c * q); } // место на полу перед носом
+    if (worn) worn.getWorldPosition(B); else B.set(me.x - s * .05, me.y + .72, me.z - c * .05); M.y -= tall;
+    const up = ss(.34, .62, t), over = letter ? 0 : ss(.72, 1.1, t); mixV.copy(move.set ? A : M).lerp(M, up).lerp(B, over); mixV.y += .22 * sin(PI * over); // пол → зубы → дугой на спину
+    air.position.copy(mixV); air.rotation.set(0, me.yaw, 0); air.visible = cat.group.visible; if (worn) worn.visible = false;
+    if (move.t >= LONG) { if (move.give) { gift?.removeFromParent(); gift = air; gift.position.copy(A); air = null; } else { air.removeFromParent(); air = null; } move = null; }
+  }
 
   /* ---------- столб света у нужной двери ---------- */
   const glow = (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 128; const g = c.getContext('2d'), q = g.createLinearGradient(0, 0, 0, 128); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(1, 'rgba(255,255,255,1)'); g.fillStyle = q; g.fillRect(0, 0, 4, 128); return new T.CanvasTexture(c); })();
@@ -58,25 +80,25 @@ window.makeMail = (T, scene, { world, bag, purse, sellers }) => {
 
   /* ---------- табло и точка на карте ---------- */
   const box = document.querySelector('#job'), dot = document.querySelector('#map s'), icon = kind => `<svg viewBox="0 0 200 200" aria-hidden="true">${window.ITEMS[kind].draw}</svg>`;
-  let t = 0, tick = 0, thanks = 0;
+  let t = 0, tick = 0, thanks = 0, door = null;
   const board = me => {
     if (thanks > 0) return; box.hidden = !job; if (!job) return; const q = place(job.id), m = hypot(q.x - me.x, q.z - me.z), html = `${icon(job.kind)}<b>${q.who}</b><p>${q.where}</p><em>${m < 1000 ? round(m) : 999} м</em>`; box.classList.remove('done'); if (box.dataset.now !== html) box.innerHTML = box.dataset.now = html;
   };
 
   const api = {
-    list, place, get job() { return job; }, get done() { return done; }, get offers() { return offers; }, get gift() { return gift; }, mark,
+    list, place, pose, get busy() { return !!move; }, get chew() { return chew; }, get job() { return job; }, get done() { return done; }, get offers() { return offers; }, get gift() { return gift; }, mark,
     info: q => ({ ...place(q.id), far: round(hypot(place(q.id).x - P.x, place(q.id).z - P.z)) }),
-    take(i) { if (job) return 'Сначала отнеси ту посылку, которая у тебя'; if (bag.add(offers[i].kind)) return 'В разделе «Сюжет» нет места'; job = offers[i]; thanks = 0; save(); return ''; },
-    refuse() { if (!job) return; bag.take(job.kind); job = null; offer(); save(); },
+    take(i) { if (job) return 'Сначала отнеси ту посылку, которая у тебя'; if (bag.add(offers[i].kind)) return 'В разделе «Сюжет» нет места'; job = offers[i]; thanks = 0; save(); start(false, job.kind); return ''; },
+    refuse() { if (!job) return; bag.take(job.kind); job = null; move = null; air?.removeFromParent(); air = null; offer(); save(); },
     // можно ли отдать посылку прямо сейчас. beside — продавец, с которым кот стоит рядом
     near(me, beside) { if (!job) return null; const q = place(job.id); if (q.shop) return beside?.shop === q.shop ? q : null; return hypot(me.x - q.x, me.z - q.z) < 2 && Math.abs(me.y - q.y) < 1.4 ? q : null; },
     give() {
       const q = place(job.id), { kind, pay } = job, say = q.shop ? SHOP_THANKS[q.shop] : THANKS[floor(random() * THANKS.length)]; bag.take(kind); purse.add(pay); done++; job = null; offer(); save();
-      if (!q.shop) { gift?.removeFromParent(); gift = shapes[kind].clone(); gift.position.set(q.x, q.y + .02, q.z); gift.rotation.y = .3; scene.add(gift); }
+      start(true, kind); door = q;
       box.innerHTML = box.dataset.now = `${window.coinArt.ember()}<b>+${pay} ${purse.word(pay)}</b><p>${q.who}: «${say}»</p>`; box.classList.add('done'); box.hidden = false; thanks = 6; return q;
     },
     update(dt, me, cat, look, ghost) {
-      t += dt; wear(cat, look); if (worn) worn.visible = ghost < .5; if (thanks > 0) thanks -= dt; if ((tick -= dt) < 0) { tick = .2; board(me); }
+      t += dt; wear(cat, look); if (worn) worn.visible = ghost < .5; carryOn(dt, me, cat, door); if (thanks > 0) thanks -= dt; if ((tick -= dt) < 0) { tick = .2; board(me); }
       if (gift && hypot(gift.position.x - me.x, gift.position.z - me.z) > 40) { gift.removeFromParent(); gift = null; } // отошли далеко: посылку забрали в дом
       mark.visible = dot.dataset.on = !!job; dot.hidden = !job; if (!job) return;
       const q = place(job.id), seller = q.shop && sellers.list.find(s => s.shop === q.shop), inside = seller && world.rooms.here() === seller.rooms[0]; let x = q.x, y = q.y, z = q.z;

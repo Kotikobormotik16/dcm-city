@@ -191,7 +191,7 @@ window.makeIsland = (T, SUN, clock) => {
     mat.onBeforeCompile = o => {
       Object.assign(o.uniforms, landU);
       o.vertexShader = 'varying vec3 vW; varying vec3 vGN;\n' + o.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vGN = normal;');
-      o.fragmentShader = `varying vec3 vW; varying vec3 vGN; float gWet = 0., gPool = 0.; uniform sampler2D uMask, uDet; uniform vec3 uShine; uniform float uCave, uWet, uRain, uTime; float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); } uniform vec4 uRoad[${ASPHALT.length}];\n` + o.fragmentShader.replace('#include <color_fragment>', `
+      o.fragmentShader = `varying vec3 vW; varying vec3 vGN; float gWet = 0., gPool = 0., gSnow = 0.; uniform sampler2D uMask, uDet; uniform vec3 uShine; uniform float uCave, uWet, uRain, uTime; float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); } uniform vec4 uRoad[${ASPHALT.length}];\n` + o.fragmentShader.replace('#include <color_fragment>', `
         vec2 p = vW.xz; vec3 w = ${lid ? 'vec3(0.)' : `texture2D(uMask, p / ${SIZE.toFixed(1)} + .5).rgb`};
         vec4 d = texture2D(uDet, p * .33), e = texture2D(uDet, p * .041 + .3), f = texture2D(uDet, p * .009), m = texture2D(uDet, p * .013 + .7, 3.5);
         float up = normalize(vGN).y, big = clamp((m.r - .46) * 2.2 + (m.g - .45) * 1.6 + .42, 0., 1.) + (e.a - .5) * .3, y = vW.y;
@@ -221,11 +221,14 @@ window.makeIsland = (T, SUN, clock) => {
         }
         c = mix(c, vec3(.19, .175, .16) * (.4 + .9 * d.g) * uCave, cave);                                                         // пол пещеры
         c *= mix(.45, 1., smoothstep(-.1, .22, y));                                                                             // мокрый песок темнее
+        gSnow = snow;
         // дождь: земля темнеет, а в ямках и на дороге собираются лужи
         gWet = ${lid ? '0.' : 'uWet * (1. - snow) * (1. - cave)'}; if (gWet > .01) { float flat_ = smoothstep(.985, .998, up), hole = n2(p * .33 + 40.) * .68 + n2(p * .95 + 9.) * .24 + n2(p * 3.1) * .08; gPool = smoothstep(.97 - .29 * gWet, 1.0 - .29 * gWet, hole + .04 * pave + .05 * dirt) * flat_ * smoothstep(1.2, 2., y) * (1. - soil); c *= mix(1., .62, gWet * max(.55, pave)); c = mix(c, c * .5, gPool); }
         diffuseColor.rgb = c;`).replace('#include <opaque_fragment>', `
         if (gWet > .01) { vec3 V = normalize(cameraPosition - vW); vec2 q = vW.xz * 4.5, ce = floor(q), fr = fract(q) - .5; float h = fract(sin(dot(ce, vec2(12.99, 78.23))) * 43758.5), a = fract(uTime * 1.3 + h), r = length(fr + (vec2(h, fract(h * 17.)) - .5) * .4), ring = sin((r - a * .5) * 34.) * smoothstep(.09, 0., abs(r - a * .5)) * (1. - a) * uRain;
           float look = pow(1. - max(V.y, 0.), 3.); outgoingLight = mix(outgoingLight, uShine * (.85 + ring * .5), gPool * (.22 + .68 * look) + gWet * (1. - gPool) * look * .22); }
+        // на рассвете и закате рыжий свет делал снег коричневым. Поэтому снегу оставляем только каплю тепла
+        if (gSnow > .01) { float l = dot(outgoingLight, vec3(.3, .59, .11)), warm = smoothstep(0., .1, (outgoingLight.r - outgoingLight.g) / max(l, .01)); outgoingLight = mix(outgoingLight, l * vec3(1., 1.01, 1.12) * 1.6, gSnow * warm * .92); }
         #include <opaque_fragment>`);
     };
     return mat;

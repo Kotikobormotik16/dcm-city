@@ -4,7 +4,7 @@ window.ACHIEVEMENTS = {
   spark: { name: 'Первая искра', text: 'Заработать первую искру', is: s => s.sparks > 0 },
   rich: { name: 'Тёплый карман', text: 'Накопить 500 искр', is: s => s.sparks >= 500, part: s => [s.sparks, 500] },
   mail: { name: 'Почтальон', text: 'Разнести 5 посылок', is: s => s.mail >= 5, part: s => [s.mail, 5] },
-  top: { name: 'Выше облаков', text: 'Забраться на самую вершину горы', is: s => s.high > 96 && s.ground && !s.under },
+  top: { name: 'Выше облаков', text: 'Забраться на самую вершину горы', is: s => s.top && s.ground && !s.under },
   swim: { name: 'Кот-моряк', text: 'Проплыть 100 метров', is: s => s.swam >= 100, part: s => [Math.floor(s.swam), 100] },
   run: { name: 'Быстрые лапы', text: 'Пробежать 10 километров', is: s => s.ran >= 10000, part: s => [Math.floor(s.ran / 100) / 10, 10] },
   storm: { name: 'Гроза нипочём', text: 'Пробыть под грозой целую минуту', is: s => s.storm >= 60, part: s => [Math.floor(s.storm), 60] },

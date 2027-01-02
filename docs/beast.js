@@ -290,7 +290,7 @@ function animate(s,dt){A.t+=dt;const t=A.t,P=s.pose,pw=P?P.w:0;if(P&&P.run)s={..
   // кружится не вокруг себя, а вокруг точки сбоку
   const a=P.yaw||0,c=(P.pivot||0)*u;rig.rotation.y+=a;rig.position.x+=c*(1-cos(a))+sin(t*70)*.009*(P.shake||0)*pw;rig.position.z+=c*sin(a)}
  // без сил: валится на бок
- A.ko=near(A.ko,s.ko?1:0,8,dt);const ko=A.ko;rig.rotation.z=A.lean*(1-ko)+1.46*ko+(P&&P.roll||0)*pw;rig.position.y+=S.lying*ko;
+ A.ko=near(A.ko,s.ko?1:0,8,dt);const ko=max(A.ko,(P&&P.fall||0)*pw);rig.rotation.z=A.lean*(1-ko)+1.46*ko+(P&&P.roll||0)*pw;rig.position.y+=S.lying*ko+(P&&P.lift||0)*pw*u;
  hp.updateMatrix();ch.updateMatrix();Mh.copy(hp.matrix);Mc.multiplyMatrices(Mh,ch.matrix);
  // лапы
  LEGS.forEach((l,i)=>{const front=l.n[0]=='f',C=front?FRONT:HIND,foot=C[C.length-1],par=front?Mc:Mh,o=JOINTS[ID[front?'chest':'hips']][2],pr=front?tot:hp.rotation.x;
@@ -322,7 +322,7 @@ function animate(s,dt){A.t+=dt;const t=A.t,P=s.pose,pw=P?P.w:0;if(P&&P.run)s={..
  const back=S.tailDown?-(.1+.2*mv+.3*gr+.25*air):mix(mix(0,.1,mv),.3,max(g*mv,air*.7,D*1.2))*(S.tailStiff??1)+(P&&P.tail||0)*pw*(S.tailDown?-1:.4),wag=max(s.wag||0,(P&&P.wag||0)*pw),sd2=(P&&P.side||0)*pw*.42;
  for(let i=0;i<6;i++){const w=sin(t*mix(1.7,5,mv)-i*.75),amp=mix(.055+i*.012,.05,mv);BN['t'+i].rotation.set(-back*(i<1?.25:i<4?1:.35)+sin(t*1.1-i*.6)*.03+(i?0:-hp.rotation.x*.6),clamp(-A.turn*.03,-.14,.14)-sd2,w*amp*(1-ko)+wag*sin(t*13-i*.5)*.2+clamp(A.turn*.022,-.1,.1)-sd2)}
  // глаза: моргаем и смотрим
- const b=(t+1.2)%4.6,bl=b<.17?sin(b/.17*PI):0;A.pup=near(A.pup,(P&&P.pup||0)*pw,7,dt);for(const u of head.userData.U){u.uPup.value=S.eyes.pup+A.pup;u.uB.value=max(bl,ko,(P&&P.shut||0)*pw);const x=(P&&P.cross||0)*pw;u.uLook.value.set(A.lookX*.1-u.uSd.value*.26*x,A.lookY*.1-.16*x)} // cross — косит глазами на кончик носа
+ const b=(t+1.2)%4.6,bl=b<.17?sin(b/.17*PI):0;A.pup=near(A.pup,(P&&P.pup||0)*pw,7,dt);for(const u of head.userData.U){u.uPup.value=S.eyes.pup+A.pup;u.uB.value=max(bl,A.ko,(P&&P.shut||0)*pw*(u.uSd.value>0?1-(P&&P.peek||0):1));const x=(P&&P.cross||0)*pw;u.uLook.value.set(A.lookX*.1-u.uSd.value*.26*x,A.lookY*.1-.16*x)} // cross — косит глазами на кончик носа
  // пасть
  if(head.userData.jaw){const open=bt?ss(.04,.28,bt)*(1-ss(.46,.53,bt))*.72:max(s.jaw||0,(P&&P.jaw||0)*pw,gr*(.16+.05*sin(t*40)));A.jaw=near(A.jaw,open,bt?45:14,dt);head.userData.jaw.rotation.x=A.jaw-.045;for(const q of head.userData.teeth)q.scale.y=max(.01,ss(.03,.14,A.jaw))}
  // s.frost — сколько на звере инея (0 — нет, 1 — весь в инее): кончики шерсти белеют, и он дрожит

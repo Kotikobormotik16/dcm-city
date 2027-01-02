@@ -31,7 +31,7 @@ window.startGame = (T) => {
   const SAFE_FALL = 10.5;   // с такой скоростью падать ещё не больно (это высота примерно 3 метра)
   const FALL_DAMAGE = 6;    // урон за каждую лишнюю единицу скорости
   const VOID_DAMAGE = 25;   // урон, если упал с площадки
-  const KO_TIME = 2.6;      // сколько секунд герой лежит без сил
+  const KO_TIME = 4.2;      // сколько секунд герой лежит без сил
   const STAMINA = 100;      // энергия героя, то есть запас сил
   const SPRINT_COST = 5;    // сколько энергии уходит за секунду ускорения
   const JUMP_COST = 3;      // сколько энергии уходит на один прыжок
@@ -373,7 +373,7 @@ window.startGame = (T) => {
     if (e.code === 'KeyF' && playing && me.ko <= 0 && world.lab?.near(me)) return world.lab.near(me).act();
     if (e.code === 'KeyF' && playing && me.ko <= 0 && quest?.near(me)) return startTalk();
     if (e.code === 'KeyM' && playing && atlas) return world.lab?.inside ? toast('Под землёй карта не поможет') : atlas.show(!atlas.open);
-    if (e.code === 'KeyF' && playing && door) { const q = mail.give(); if (beside) sellers.nod(beside); dust(q.x, q.y + .2, q.z, 8, .8); return; }
+    if (e.code === 'KeyF' && playing && door) { idle.stop(); mail.give(); if (beside) sellers.nod(beside); return; }
     if (e.code === 'KeyF' && playing && beside) return openTrade(beside);
     if (e.code === 'KeyF' && playing && thing) { attack = null; again = false; idle.stop(); return home.start(thing.kind, thing); }
     if (bag.open && (e.code === 'KeyE' || e.code === 'Escape')) { e.preventDefault(); openBag(false); }
@@ -440,12 +440,17 @@ window.startGame = (T) => {
 
   /* ---------- здоровье героя ---------- */
   // calm — сколько секунд никто не бил, safe — сколько ещё нельзя ударить снова, ko — сколько ещё лежать без сил
-  const painAt = new T.Vector3(); let pain = 0;
+  const painAt = new T.Vector3(); let pain = 0, fallen = false;
+  // без сил: поза из faint.js. В момент удара об пол летит пыль
+  function moveFaint() {
+    if (me.ko <= 0) return null; const F = window.FAINT[HEROES[hero].look], t = KO_TIME - me.ko; if (!F || me.swim) return null;
+    if (!fallen && t > F.thud) { fallen = true; dust(me.x, me.y + .05, me.z, 14, 1, HEROES[hero].dust); shake = max(shake, F.shake || .35); } return { ...F.pose(t), w: 1 };
+  }
   function loseHealth(amount, from = '') { // from: 'ice' — холод, 'fire' — огонь: такой урон без красной вспышки и толчка
     amount = Math.ceil(amount); me.hp = max(0, me.hp - amount); me.calm = 0;
     if (!from) { pain = 1; shake = max(shake, 1.1); cat.hurt(Math.random() < .5 ? 1 : -1); if (me.hp > 0) meow('hurt', 1, .85); }
     targetBar.number(amount, painAt.set(me.x, me.y + 1, me.z), camera, false, from || 'mine');
-    if (me.hp === 0) { if (ride) { ride = null; world.wave.put(0, -9, 0, 0, 0); } me.ko = KO_TIME; meow('tired', 1); attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
+    if (me.hp === 0) { if (ride) { ride = null; world.wave.put(0, -9, 0, 0, 0); } me.ko = KO_TIME; fallen = false; meow('tired', 1); attack = null; again = false; dash.left = 0; me.sprint = false; meltShield(); endHide(); home?.cancel(); }
     idle.stop(); // больно — не до отдыха
   }
   // Кто-то ударил героя. Во время рывка и полсекунды после удара урон не проходит.
@@ -966,7 +971,7 @@ window.startGame = (T) => {
     sayHello(dt); moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
     cat.group.visible = !inCat; const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
     dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); world.lab?.battle(dt, prey, camera); gather();
-    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); world.eye?.copy(camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveWet(dt) || moveCling(dt) || moveIdle(dt);
+    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); world.eye?.copy(camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const faint = moveFaint(), pose = faint || moveWet(dt) || moveCling(dt) || (mail?.busy && !attack && dash.left <= 0 ? mail.pose() : null) || moveIdle(dt);
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
     const size = HEROES[hero].size;
     // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
@@ -977,7 +982,7 @@ window.startGame = (T) => {
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     hear(dt); deeds?.update(dt); cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
-    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
+    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0 && !faint, dash: dash.left > 0, attack, speed: speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
@@ -1011,7 +1016,7 @@ window.startGame = (T) => {
       sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5, rain: world.weather.now.rain, thunder: world.weather.thunder });
     if (!me.ground) fellBy = me.vy; else fellBy = 0;
   }
-  const deeds = YARD ? null : window.makeAchieve({ toast, look: () => ({ x: me.x, z: me.z, high: me.y, ground: me.ground, swim: me.swim, ride: !!ride, ko: me.ko > 0, sparks: purse.have, squad: HEROES.filter((h, i) => story.has(h.look)).length, stars: wanted?.stars || 0, hour: world.sky.state.hour, indoor: world.indoor() > .5, under: !!world.lab?.inside, rain: world.weather.now.rain, gray: world.weather.now.gray }) });
+  const deeds = YARD ? null : window.makeAchieve({ toast, look: () => ({ x: me.x, z: me.z, top: world.camps.some(c => c.kind === 'top' && hypot(c.x - me.x, c.z - me.z) < 9), /* стоит у флага на вершине */ ground: me.ground, swim: me.swim, ride: !!ride, ko: me.ko > 0, sparks: purse.have, squad: HEROES.filter((h, i) => story.has(h.look)).length, stars: wanted?.stars || 0, hour: world.sky.state.hour, indoor: world.indoor() > .5, under: !!world.lab?.inside, rain: world.weather.now.rain, gray: world.weather.now.gray }) });
   const memo = YARD ? null : window.makePlace(me, {
     hero: () => hero, choose, hour: () => world.sky.state.hour, setHour: h => { world.sky.state.hour = h; }, move: putCat, cam: () => camYaw, lab: world.lab,
     floorAt: (x, z, y) => { world.layer?.(y); return floorAt(x, z, y); }, solid: (x, y, z) => close(x, z).some(b => b.y0 < y + .35 && b.y1 > y + .25 && inside(b, x, z)),
