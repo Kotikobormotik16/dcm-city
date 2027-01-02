@@ -180,13 +180,13 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 // Подключаем three.js (он умеет рисовать 3D), а потом наши файлы по очереди
 (async () => {
   const go = document.querySelector('#go');
-  const VER = '?v=d714a74'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
+  const VER = '?v=db550ef'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
   const load = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src + VER; s.onload = ok; s.onerror = () => bad(new Error('Не нашёлся файл ' + src)); document.head.append(s); });
   let T;
   try { T = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
   catch { go.textContent = 'Нет интернета. Включи его и нажми F5'; return; }
   try {
-    for (const f of ['save.js', 'voice.js', 'sound.js', 'ambience.js', 'place.js', 'sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'alley.js', 'ship.js', 'shore.js', 'climb.js', 'lab.js', 'boss.js', 'kitten.js', 'labquest.js', 'labplay.js', 'weather.js', 'achieve.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'faint.js', 'target.js', 'marks.js', 'prints.js', 'coinart.js', 'coins.js', 'goods.js', 'fishing.js', 'hens.js', 'pondfish.js', 'wagon.js', 'cart.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'trader.js', 'main.js']) await load(f);
+    for (const f of ['save.js', 'voice.js', 'sound.js', 'ambience.js', 'place.js', 'sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'alley.js', 'ship.js', 'shore.js', 'climb.js', 'lab.js', 'boss.js', 'kitten.js', 'labquest.js', 'labplay.js', 'weather.js', 'mist.js', 'achieve.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'faint.js', 'target.js', 'marks.js', 'prints.js', 'coinart.js', 'coins.js', 'goods.js', 'fishing.js', 'hens.js', 'pondfish.js', 'wagon.js', 'cart.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'trader.js', 'main.js']) await load(f);
     await new Promise(r => setTimeout(r, 30));
     window.startGame(T);
     go.disabled = false; go.textContent = 'Играть'; go.focus();

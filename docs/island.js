@@ -311,6 +311,7 @@ window.makeIsland = (T, SUN, clock) => {
   }
   for (const [x, z, s] of boulders) if (hypot(...slope(x, z)) < 1) plant('rock', x, z, s, '#d8d8d8'); // валуны у входа в пещеру
   plants.build(PLACES);
+  const mists = window.makeMist(T, scene, { trees: [...PLACES.pine, ...PLACES.leaf, ...PLACES.birch], ground, sky, SIZE, HALF }); // утренний туман и лучи
 
   /* ---------- трава вокруг кота ---------- */
   // Травы на весь остров не хватило бы никакой видеокарты. Поэтому кустики есть только рядом с котом
@@ -390,13 +391,13 @@ window.makeIsland = (T, SUN, clock) => {
     water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
     lane, paths: ROADS, bald: (x, z, r) => grassU.uBald.value.set(x, z, r), scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
     // по чему идёт кот: от этого зависит звук шагов. И близко ли море (1 — у самой воды, 0 — далеко)
-    weather, eye: EYE, surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
+    weather, mists, eye: EYE, surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
     start: [0, ground(0, 129), 129],
     blink() {},
     // игра зовёт это в начале каждого шага: ground должен знать, под сводом кот или на горе
     layer(y) { below = y < CAVE.y + 6; },
     update(dt, time, x, y, z) {
-      if (lab.update(dt, time, { x, y, z })) { lamps.update(dt, time, { x, y, z }); return; } // кот под землёй: остров отдыхает
+      if (lab.update(dt, time, { x, y, z })) { mists.hide(); lamps.update(dt, time, { x, y, z }); return; } // кот под землёй: остров отдыхает
       seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); surf.near(x, z); wave.update(dt); log.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z); landDetail(x, z);
       weather.update(dt, x, y, z, (1 - dark) * (rooms.here() ? 0 : 1), EYE);
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
@@ -405,6 +406,7 @@ window.makeIsland = (T, SUN, clock) => {
       high = y; gloom += ((rooms.here() ? 0 : max(alley.gloom(x, y, z), ship.gloom(x, y, z))) - gloom) * min(1, dt * 3); alley.update(dt, x, z); ship.update(dt, time, x, y, z); if (gloom > .01) { const k = 1 - .5 * gloom; hemi.intensity *= k; scene.environmentIntensity *= k; sun.intensity *= 1 - .72 * gloom; LG.sky.value.multiplyScalar(k); LG.sun.value.multiplyScalar(1 - .72 * gloom); } // между домами мрачно даже днём
       lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
       storm += (min(1, chill(x, y, z) * 2.6) - storm) * min(1, dt); const mist = weather.now.fog * (1 - indoor); scene.fog.near = mix(mix(FOG[0], 30, storm), 4, mist); scene.fog.far = mix(mix(FOG[1], 330, storm), 95, Math.sqrt(mist) * mist + (mist - Math.sqrt(mist) * mist) * .6); seaU.uFar.value.set(scene.fog.near, scene.fog.far); // в метель видно хуже
+      mists.update(dt, time, EYE, (1 - dark) * (1 - indoor) * (1 - storm), weather.now);
     },
   };
 };
