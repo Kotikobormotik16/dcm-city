@@ -44,7 +44,7 @@ window.buildCamps = (T, K, { camps, climb, PEAK, ground, rnd, blocked, house }) 
   // флаг на вершине
   const top = camps.at(-1), S = site(PEAK.x, PEAK.z); S.put('plain', cyl(.04, .06, 4.4, 8), '#7f8284', [0, 2.2, 0]).round(0, 0, 0, .1, 4.4);
   const flag = new T.Mesh(new T.PlaneGeometry(1.7, 1, 12, 3).translate(.85, 0, 0), new T.MeshLambertMaterial({ color: '#8f3b30', side: T.DoubleSide })), F = flag.geometry.attributes.position; flag.position.set(PEAK.x + .05, S.y + 3.8, PEAK.z); flag.castShadow = true;
-  return { flag, wave: t => { for (let i = 0; i < F.count; i++) { const k = F.getX(i); F.setZ(i, .16 * k * sin(k * 3 - t * 6)); } F.needsUpdate = true; } };
+  return { flag, wave: () => { const W = window.WIND(T), t = W.clock, a = Math.min(.3, .07 + .12 * W.power); for (let i = 0; i < F.count; i++) { const k = F.getX(i); F.setZ(i, a * k * (sin(k * 3 - t * 5) + .3 * sin(k * 7 - t * 9 + F.getY(i) * 2))); } F.needsUpdate = true; flag.rotation.y = W.yaw; } };
 };
 
 /* ---------- пещера: свод, стена вокруг входа, сосульки ---------- */

@@ -1037,7 +1037,7 @@ window.startGame = (T) => {
   function hear(dt) {
     if (!world.surface || !window.SOUND.nature) return; const P = world.pond, high = land(me.x, me.z), under = !!world.lab?.inside;
     window.SOUND.world(dt, { speed: ride ? 0 : hypot(me.vx, me.vz), ground: me.ground, fell: fellBy, swim: me.swim || !!ride && !ride.cart, wade: me.wade, sprint: me.sprint, sneak: hide.left > 0, floor: () => world.surface(me.x, me.z, me.y),
-      sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5, rain: world.weather.now.rain, thunder: world.weather.thunder });
+      sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5, rain: world.weather.now.rain, wind: world.wind?.power || 0, thunder: world.weather.thunder });
     if (!me.ground) fellBy = me.vy; else fellBy = 0;
   }
   const deeds = YARD ? null : window.makeAchieve({ toast, look: () => ({ x: me.x, z: me.z, top: world.camps.some(c => c.kind === 'top' && hypot(c.x - me.x, c.z - me.z) < 9), /* стоит у флага на вершине */ ground: me.ground, swim: me.swim, ride: !!ride, ko: me.ko > 0, sparks: purse.have, squad: HEROES.filter((h, i) => story.has(h.look)).length, stars: wanted?.stars || 0, hour: world.sky.state.hour, indoor: world.indoor() > .5, under: !!world.lab?.inside, rain: world.weather.now.rain, gray: world.weather.now.gray }) });

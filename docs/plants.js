@@ -39,7 +39,16 @@ window.makePlants = (T, scene, { rnd, noise, SIZE }) => {
 
   const mat = new T.MeshLambertMaterial({ vertexColors: true, map, alphaTest: .38, side: T.DoubleSide }); mat.name = 'tree'; // по имени игра понимает, что это: от дерева летит кора, от камня крошка
   // свет на листьях считаем по форме всей кроны, поэтому с изнанки листок не переворачивает его
-  mat.onBeforeCompile = o => { o.fragmentShader = o.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
+  // ветер: ствол внизу стоит, верхушка наклоняется, листья дрожат. Порыв катится по лесу волной
+  const SWAY = `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+    { vec3 o = instanceMatrix[3].xyz; mat3 im = mat3(instanceMatrix); float hh = clamp(position.y / 6., 0., 1.2), id = fract(o.x * .137 + o.z * .291) * 6.28, gust = .5 + .5 * sin(dot(o.xz, uWind.xy) * .07 - uWind.w * .7), bend = uWind.z * hh * hh;
+      vec3 go = vec3(uWind.x, 0., uWind.y) * bend * (.08 + .26 * gust + .1 * sin(uWind.w * 2.1 + id)) + vec3(-uWind.y, 0., uWind.x) * bend * .07 * sin(uWind.w * 1.6 + id * 2.);
+      float leaf = 1. - step(.5, uv.x) * step(uv.x, .75) * step(uv.y, .5); go += leaf * uWind.z * .045 * vec3(sin(uWind.w * 5. + position.x * 4. + position.z * 3. + id), .7 * sin(uWind.w * 4.3 + position.y * 5. + id), cos(uWind.w * 4.7 + position.z * 4. + position.y * 2.));
+      transformed += transpose(im) * go / dot(im[0], im[0]); }
+    #endif`, blow = o => { o.uniforms.uWind = window.WIND(T).uniform; o.vertexShader = 'uniform vec4 uWind;\n' + o.vertexShader.replace('#include <begin_vertex>', SWAY); };
+  mat.onBeforeCompile = o => { blow(o); o.fragmentShader = o.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
+  const shade = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, map, alphaTest: .38, side: T.DoubleSide }); shade.onBeforeCompile = blow; // тень качается вместе с деревом
   const rockMat = new T.MeshLambertMaterial({ vertexColors: true, map, name: 'rock' }), blocks = [], forest = [], BLOCK = 46, AREA = 4, NEAR = 62; // AREA — сколько квадратиков в ряду одной большой пачки
   // PLACES: { pine: [[x, y, z, размер, поворот, цвет], …], … }. Одинаковые деревья видеокарта рисует пачкой
   function build(PLACES) {
@@ -48,6 +57,7 @@ window.makePlants = (T, scene, { rnd, noise, SIZE }) => {
       const areas = {}, [close, far = close] = SHAPES[kind], material = kind === 'rock' ? rockMat : mat;
       for (const k in cells) { // квадратик леса: вблизи рисуем его подробно
         const list = cells[k], m = new T.InstancedMesh(close, material, list.length); list.forEach(([x, y, z, s, a, c], i) => { m.setMatrixAt(i, M.compose(new T.Vector3(x, y, z), q.setFromAxisAngle(up, a), new T.Vector3(s, s * (.88 + (a % 1) * .3), s))); m.setColorAt(i, col.set(c)); });
+        if (kind !== 'rock') m.customDepthMaterial = shade;
         m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); const [i, j] = k.split('_').map(v => floor(v / AREA)), b = { m, n: list.length, c: m.boundingSphere.center, near: null }; (areas[i + '_' + j] ??= []).push(b); blocks.push(b);
       }
       for (const k in areas) { // далёкие квадратики складываем в одну большую пачку: одна команда видеокарте вместо шестнадцати

@@ -33,7 +33,7 @@ window.makeAmbience = (ctx, out) => {
       if (q.swim && (stroke -= dt) < 0) { stroke = q.speed > .5 ? any(.75, 1.05) : any(1.8, 2.6); one('drip', .3); }
       // длинные звуки: в доме они глухие и тихие, под землёй их нет совсем
       const open = q.under ? 0 : 1 - .8 * q.indoor;
-      if ((wait -= dt) < 0) { wait = .2; const want = { sea: q.sea ** 1.6, lake: q.lake, wind: clamp((q.high - 14) / 55) * .9 + .07, rain: clamp(q.rain * 1.8) * (q.snow ? 0 : 1), pour: clamp(q.rain * 2.4 - 1.3) * (q.snow ? 0 : 1), cricket: q.night * (q.snow || q.rain > .05 ? 0 : 1) * (1 - .6 * q.sea) * (q.high > 30 ? .2 : 1) }; for (const k in loops) loops[k].setTargetAtTime(LEVEL[k] * want[k] * open, ctx.currentTime, .5); }
+      if ((wait -= dt) < 0) { wait = .2; const want = { sea: q.sea ** 1.6, lake: q.lake, wind: clamp(clamp((q.high - 14) / 55) * .9 + .07 + .4 * clamp((q.wind || 0) - .35)), rain: clamp(q.rain * 1.8) * (q.snow ? 0 : 1), pour: clamp(q.rain * 2.4 - 1.3) * (q.snow ? 0 : 1), cricket: q.night * (q.snow || q.rain > .05 ? 0 : 1) * (1 - .6 * q.sea) * (q.high > 30 ? .2 : 1) }; for (const k in loops) loops[k].setTargetAtTime(LEVEL[k] * want[k] * open, ctx.currentTime, .5); }
       // гром приходит позже молнии: близкий громкий и резкий, далёкий тихий и низкий
       for (let i = q.thunder.length; i--;) if (q.thunder[i].wait < 0) { const far = q.thunder.splice(i, 1)[0].far; one('thunder', THUNDER * (1.1 - far * .18) * (q.under ? .12 : 1 - .6 * q.indoor), { rate: 1.05 - far * .06, side: any(-.5, .5) }); }
       // птицы поют днём и не на снегу, чайки кричат у моря
