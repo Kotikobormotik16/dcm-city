@@ -253,8 +253,16 @@ window.startGame = (T) => {
     burning.update(dt, time, me.burn, me.vx, me.vz); fire.update(dt, time);
     return far < fire.r && abs(above) < 2.5;
   }
+  // мокрая шерсть: all — намокла вся (дождь или кот плыл), low — намокли лапы и живот, line — до какой высоты. 0 — сухая, 1 — насквозь
+  const SOAK_RAIN = 14, DRY = 45, DRY_FIRE = 9, soak = { all: 0, low: 0, line: 0 }; // за сколько секунд промокает под дождём, сохнет сама и сохнет у огня
+  function soaking(dt, hot) {
+    const rain = world.weather && !world.lab?.inside && !(world.indoor() > .5) && !(world.dark() > .5) && !world.weather.under(me.x, me.y, me.z) ? world.weather.now.rain : 0, dry = dt / (hot ? DRY_FIRE : DRY);
+    if (me.swim || ride && !ride.cart) soak.all = min(1, max(soak.all, .55) + dt / 3); else soak.all = rain > .05 ? min(1, soak.all + dt * rain / SOAK_RAIN) : max(0, soak.all - dry);
+    if (me.wade > .04) { soak.line = soak.low > 0 ? max(soak.line, me.wade) : me.wade; soak.low = 1; } else soak.low = max(0, soak.low - dry);
+  }
   function climate(dt, time) {
     const hot = burn(dt, time) || me.burn > 0; // греется у костра или горит сам
+    soaking(dt, hot);
     const here = cold.has(me.x, me.y, me.z), fur = HEROES[hero].fur, frost = cold.power ? cold.power(me.x, me.y, me.z) : 1; // frost — сила мороза
     if (hot) me.cold = max(0, me.cold - dt / (me.cold > 1 ? FIRE_MELT : FIRE_REWARM));
     else if (here && !fur && me.ko <= 0 && !(me.boost.warm > 0)) me.cold = min(2, me.cold + dt * frost / (me.cold < 1 ? WARM_TIME : ICE_TIME));
@@ -998,7 +1006,7 @@ window.startGame = (T) => {
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
     hear(dt); deeds?.update(dt); cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
-    cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0 && !faint, dash: dash.left > 0, attack, speed: ride?.cart ? 0 : speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, step: me.swim || ride || cling > .3 ? null : (x, z, front) => window.PRINTS.step(cat.group, x, z, { front, wet: me.wet / WET_TIME * 1.4 }), lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
+    cat.animate({ pose, wet: [soak.all, soak.low, me.y + soak.line], burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0 && !faint, dash: dash.left > 0, attack, speed: ride?.cart ? 0 : speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, step: me.swim || ride || cling > .3 ? null : (x, z, front) => window.PRINTS.step(cat.group, x, z, { front, wet: me.wet / WET_TIME * 1.4 }), lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
     for (const p of puffs) if (p.age < 1) {
@@ -1039,7 +1047,7 @@ window.startGame = (T) => {
     busy: () => !started || dcm.stop || me.ko > 0 || !!ride || dash.left > 0 || !!world.lab?.trip || talking,
   });
   // пульт для проверок. На сайте снаружи видно только, идёт ли игра: иначе в консоли можно выдать себе что угодно
-  const dcm = { trader, get carts() { return carts; }, get ride() { return ride; }, get fishing() { return fishing; }, hens, pondfish, memo, hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
+  const dcm = { soak, trader, get carts() { return carts; }, get ride() { return ride; }, get fishing() { return fishing; }, hens, pondfish, memo, hits, scene, bodyNear, setLevel, quest, crew, story, startTalk, sayFrame, people, wanted, town, get mob() { return mob; }, mail, atlas, get camYaw() { return camYaw; }, get playing() { return playing; }, get door() { return door; }, home, putThing, awayThing, strikes, foes, ignite, get attack() { return attack; }, world, purse, bag, openBag, sellers, openTrade, get trade() { return trade; }, get talking() { return talking; }, talkFrame, fires, land, floorAt, BOXES, heal, cold, fire, dog, hurt, ZONE, target, dash, startDash, shield, startSkill, bomb, mouse, idle, startIdle, hide, combo: () => combo, hit: click, marks, state: () => attack, climbBase: () => base, me, keys, frame, HEROES, choose, get cat() { return cat; }, get hero() { return HEROES[hero].name; }, renderer, camera, play, cam: (y, p) => { camYaw = y; camPitch = p; }, quality: () => quality, stop: false }; // для проверок
   window.dcm = window.SITE && !/Headless/.test(navigator.userAgent) ? Object.freeze({ get playing() { return playing; } }) : dcm;
   // первые кадры рисуем со всеми героями сразу, чтобы потом они переключались и исчезали без задержки
   frame(.016); for (const k of [.5, 0]) { HEROES[3].cat?.ghost(k); renderer.render(scene, camera); }

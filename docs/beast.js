@@ -67,22 +67,25 @@ const furV=`
 #ifdef SKIN
 attribute vec4 si,sw;uniform mat4 uB[${NBONES}];
 #endif
-attribute vec3 root,nor,dir;attribute vec4 par;attribute vec3 sh;uniform float uW,uT;varying float vT,vWh,vR;varying vec3 vN,vTn,vP;varying vec2 vS;
+attribute vec3 root,nor,dir;attribute vec4 par;attribute vec3 sh;uniform float uW,uT;uniform vec3 uWet;varying float vT,vWh,vR,vWet;varying vec3 vN,vTn,vP;varying vec2 vS;
 void main(){float t=position.y,l=par.x;vec3 d=dir;d.x+=sin(uT*1.7+root.y*9./uW*.0024+par.w*2.)*.05;
- vec3 p=root+nor*l*(sh.z*t-.28*sh.z*t*t)+d*l*(.25*t+.62*t*t);vec3 tg=nor*(sh.z-.56*sh.z*t)+d*(.25+1.24*t);
 
 #ifdef SKIN
  mat4 M=uB[int(si.x)]*sw.x+uB[int(si.y)]*sw.y+uB[int(si.z)]*sw.z+uB[int(si.w)]*sw.w;
 #else
  mat4 M=modelMatrix;
 #endif
+ float wt=max(uWet.x,uWet.y*smoothstep(uWet.z+.05,uWet.z-.05,(M*vec4(root,1.)).y)); // насколько мокрая эта шерстинка
+ float lg=smoothstep(.018,.085,l); // короткая шерсть почти не слипается
+ vec3 p=root+nor*l*(sh.z*t-.28*sh.z*t*t)*(1.-.5*wt*lg)+d*l*(.25*t+.62*t*t);vec3 cl=root+.016*sin(root.zxy*41.);p+=((floor(cl*26.)+.5)/26.-cl)*t*t*.75*wt*lg;vec3 tg=nor*(sh.z-.56*sh.z*t)+d*(.25+1.24*t);
+
  vec4 w=M*vec4(p,1.);vec3 T=normalize(mat3(M)*tg),V=normalize(cameraPosition-w.xyz),s=normalize(cross(T,V));float sc=length(M[0].xyz);
- w.xyz+=s*position.x*uW*par.y*sc*(1.-t*t*.92);vT=t;vWh=par.z;vR=par.w;vN=normalize(mat3(M)*nor);vTn=T;vP=w.xyz;vS=sh.xy;gl_Position=projectionMatrix*viewMatrix*w;}`;
+ w.xyz+=s*position.x*uW*par.y*sc*(1.-t*t*.92);vT=t;vWet=wt;vWh=par.z;vR=par.w;vN=normalize(mat3(M)*nor);vTn=T;vP=w.xyz;vS=sh.xy;gl_Position=projectionMatrix*viewMatrix*w;}`;
 const furF=`uniform vec3 uSunC,uSkyC,uLampP,uLampC;uniform float uRoot,uGhost;uniform vec3 uRim,uKey,uDark[2],uLight[2],uFlash;
 #ifdef MID
 uniform vec3 uMid[2];
 #endif
-uniform float uShade;varying float vT,vWh,vR;varying vec3 vN,vTn,vP;varying vec2 vS;
+uniform float uShade;varying float vT,vWh,vR,vWet;varying vec3 vN,vTn,vP;varying vec2 vS;
 float sp(vec3 T,vec3 H,float e){float a=dot(T,H);return pow(max(0.,1.-a*a),e);}
 void main(){
 #ifdef GHOST
@@ -94,9 +97,10 @@ void main(){
  vec3 md=mix(uMid[0],uMid[1],vR);base=vWh<.5?mix(blk,md,vWh*2.):mix(md,wht,vWh*2.-1.);
 #endif
 
+ base*=mix(vec3(1.),mix(vec3(.5),vec3(.27,.27,.29),vWh),vWet); // мокрая шерсть темнее
  float root=mix(mix(mix(.12,.38,vWh),1.,uRoot),1.,smoothstep(0.,.85,vT)),ao=vs.x;vec3 c=base*mix(vec3(.24,.24,.28),vec3(.55,.62,.75),N.y*.5+.5)*ao*uSkyC;
  float nl=dot(N,uKey),wr=clamp((nl+.35)/1.35,0.,1.),tl=dot(T,uKey);c+=base*mix(vec3(1.9,1.75,1.55),vec3(1.75,1.62,1.45),vWh)*wr*sqrt(max(0.,1.-tl*tl*.8))*vs.y*uSunC;
- vec3 H=normalize(uKey+V);float k1=sp(T+N*.12,H,70.),k2=sp(T-N*.1,H,14.);vec3 sc=mix(vec3(.17,.18,.21),vec3(.22),vWh);c+=sc*(k1*.26+k2*.03)*clamp(nl*1.6+.3,0.,1.)*vs.y*(.5+vR)*uSunC;
+ vec3 H=normalize(uKey+V);float k1=sp(T+N*.12,H,70.),k2=sp(T-N*.1,H,14.);vec3 sc=mix(vec3(.17,.18,.21),vec3(.22),vWh);c+=sc*(k1*.26+k2*.03)*(1.+vWet*mix(3.2,.8,vWh))*clamp(nl*1.6+.3,0.,1.)*vs.y*(.5+vR)*uSunC;
  vec3 Lp=normalize(uLampP-vP);float ln=clamp((dot(N,Lp)+.4)/1.4,0.,1.),lt=dot(T,Lp);c+=(base*1.5*sqrt(max(0.,1.-lt*lt*.8))+sc*sp(T,normalize(Lp+V),30.)*.3)*uLampC*ln*mix(.5,1.,ao); // свет ближайшей лампы или костра
  for(int i=0;i<2;i++){vec3 Lr=normalize(i==0?vec3(.85,.55,-.75):vec3(-.9,.35,-.6));float e=pow(1.-abs(dot(N,V)),3.),b=clamp(dot(N,Lr)*.8+.45,0.,1.);vec3 Hr=normalize(Lr+V);
   c+=uSkyC*uRim*(i==0?.30:.22)*(1.+vWh*.5)*ao*b*(e*mix(.30,.7,vWh)*vT+sp(T,Hr,40.)*.035);}
@@ -153,11 +157,11 @@ function bake(q,n){if(play)return q;q.S=[];for(let i=0;i<q.P.length;i+=3){let p=
    if(n=='head'){const[x,y,z]=p;p=[m2[0]*x+m2[4]*y+m2[8]*z+m2[12],m2[1]*x+m2[5]*y+m2[9]*z+m2[13],m2[2]*x+m2[6]*y+m2[10]*z+m2[14]];const a=g;g=norm([m2[0]*a[0]+m2[4]*a[1]+m2[8]*a[2],m2[1]*a[0]+m2[5]*a[1]+m2[9]*a[2],m2[2]*a[0]+m2[6]*a[1]+m2[10]*a[2]])}
    let ao=0;for(const s of[.03,.07,.14])ao+=max(0,s-all(p[0]+g[0]*s,p[1]+g[1]*s,p[2]+g[2]*s))/s;ao=clamp(1-ao*.33)*mix(.55,1,ss(0,.2,p[1]));
    let sh=1,t=.045;for(let j=0;j<9&&t<.6;j++){const d=all(p[0]+KEY[0]*t+g[0]*.02,p[1]+KEY[1]*t+g[1]*.02,p[2]+KEY[2]*t+g[2]*.02);sh=min(sh,clamp(d*7/t+.35));t+=max(.03,d)}q.S.push(ao,mix(.12,1,sh))}return q}
-const uT={value:0},LG=window.LIGHT(T),uKey=LG.key,uShade={value:1},uFlash={value:new T.Color(0,0,0)},hitGlow=new T.Color(0,0,0),uGhost={value:0},shades=c=>({value:c.map(q=>new T.Vector3(...q))}),uDark=shades(S.dark),uLight=shades(S.light),furs=[],uB={value:new Float32Array(NBONES*16)};
+const uT={value:0},LG=window.LIGHT(T),uKey=LG.key,uShade={value:1},uFlash={value:new T.Color(0,0,0)},uWet={value:new T.Vector3(0,0,-99)},hitGlow=new T.Color(0,0,0),uGhost={value:0},shades=c=>({value:c.map(q=>new T.Vector3(...q))}),uDark=shades(S.dark),uLight=shades(S.light),furs=[],uB={value:new Float32Array(NBONES*16)};
 const short=new T.BufferGeometry();short.setAttribute('position',new T.Float32BufferAttribute([-.5,0,0,.5,0,0,-.5,.4,0,.5,.4,0,-.5,.75,0,.5,.75,0,0,1,0],3));short.setIndex([0,1,2,2,1,3,2,3,4,4,3,5,4,5,6]);
  const long=new T.BufferGeometry();{const p=[],ix=[],n=14;for(let i=0;i<n;i++){p.push(-.5,i/n,0,.5,i/n,0);const a=i*2;i<n-1?ix.push(a,a+1,a+2,a+2,a+1,a+3):ix.push(a,a+1,a+2)}p.push(0,1,0);long.setAttribute('position',new T.Float32BufferAttribute(p,3));long.setIndex(ix)}
 const fur=(o,g,w,blade=short,skinned=false)=>{const q=new T.InstancedBufferGeometry();q.index=blade.index;q.setAttribute('position',blade.attributes.position);for(const[n,s]of[['root',3],['nor',3],['dir',3],['par',4],['sh',3],...(skinned?[['si',4],['sw',4]]:[])])q.setAttribute(n,new T.InstancedBufferAttribute(new Float32Array(o[n]),s));q.instanceCount=o.par.length/4;
-  const m=new T.Mesh(q,new T.ShaderMaterial({defines:{...(skinned?{SKIN:1}:{}),...(S.mid?{MID:1}:{}),...(S.ghost?{GHOST:1}:{})},vertexShader:furV,fragmentShader:furF,side:T.DoubleSide,uniforms:{uSunC:LG.sun,uSkyC:LG.sky,uLampP:LG.lampAt,uLampC:LG.lamp,uW:{value:w},uT,uKey,uShade,uB,uFlash,uGhost,uDark,uLight,uMid:shades(S.mid||S.dark),uRoot:{value:S.root||0},uRim:{value:new T.Color(RIMC)}}}));m.geometry.boundingSphere=new T.Sphere(new T.Vector3(0,skinned?.55:0,0),skinned?1.9:1.5);g.add(m);furs.push({m,w,n:q.instanceCount});return m};
+  const m=new T.Mesh(q,new T.ShaderMaterial({defines:{...(skinned?{SKIN:1}:{}),...(S.mid?{MID:1}:{}),...(S.ghost?{GHOST:1}:{})},vertexShader:furV,fragmentShader:furF,side:T.DoubleSide,uniforms:{uSunC:LG.sun,uSkyC:LG.sky,uLampP:LG.lampAt,uLampC:LG.lamp,uW:{value:w},uT,uKey,uShade,uB,uFlash,uWet,uGhost,uDark,uLight,uMid:shades(S.mid||S.dark),uRoot:{value:S.root||0},uRim:{value:new T.Color(RIMC)}}}));m.geometry.boundingSphere=new T.Sphere(new T.Vector3(0,skinned?.55:0,0),skinned?1.9:1.5);g.add(m);furs.push({m,w,n:q.instanceCount});return m};
  const skin=(q,part,bend)=>{const b=new T.BufferGeometry(),c=[];for(let i=0;i<q.P.length;i+=3){const p=[q.P[i],q.P[i+1],q.P[i+2]],n=[q.N[i],q.N[i+1],q.N[i+2]],a=S.skin(part,p,n);c.push(...a)}
   b.setAttribute('position',new T.Float32BufferAttribute(q.P,3));b.setAttribute('normal',new T.Float32BufferAttribute(q.N,3));b.setAttribute('color',new T.Float32BufferAttribute(c,3));b.setIndex(q.I);const m=new T.MeshStandardMaterial({vertexColors:true,roughness:.85});
   if(bend){const si=[],sw=[];for(let i=0;i<q.P.length/3;i++){const[x,y]=top4(j=>q.W[i*NB+j]);si.push(...x);sw.push(...y)}b.setAttribute('skinIndex',new T.Uint16BufferAttribute(si,4));b.setAttribute('skinWeight',new T.Float32BufferAttribute(sw,4))}
@@ -257,6 +261,7 @@ const LEGS=[{n:'fL',trot:.5,gal:.56,s:1},{n:'fR',trot:0,gal:.44,s:-1},{n:'hL',tr
 const A={frost:0,phase:0,move:0,gallop:0,air:0,up:0,squash:0,sv:0,lean:0,turn:0,dash:0,pup:0,lookX:0,lookY:0,growl:0,ko:0,hurt:0,hurtSide:1,jaw:0,t:0,flat:[0,0,0,0]};
 const Mh=new T.Matrix4(),Mc=new T.Matrix4(),Mi=new T.Matrix4(),v3=new T.Vector3();
 // s.pose — поза трюка (их список в tricks.js). pw — насколько она сейчас главная
+let skins=null,skinK=1;
 function animate(s,dt){A.t+=dt;const t=A.t,P=s.pose,pw=P?P.w:0;if(P&&P.run)s={...s,speed:P.run,ground:true};
  A.move=near(A.move,s.ground?ss(.1,1.4,s.speed):0,12,dt);A.gallop=near(A.gallop,ss(...S.gallop,s.speed),9,dt);
  A.air=near(A.air,s.ground?0:1,s.ground?20:13,dt);A.up=near(A.up,clamp(s.vy/5,-1,1),10,dt);
@@ -329,8 +334,9 @@ function animate(s,dt){A.t+=dt;const t=A.t,P=s.pose,pw=P?P.w:0;if(P&&P.run)s={..
  if(head.userData.jaw){const open=bt?ss(.04,.28,bt)*(1-ss(.46,.53,bt))*.72:max(s.jaw||0,(P&&P.jaw||0)*pw,gr*(.16+.05*sin(t*40)));A.jaw=near(A.jaw,open,bt?45:14,dt);head.userData.jaw.rotation.x=A.jaw-.045;for(const q of head.userData.teeth)q.scale.y=max(.01,ss(.03,.14,A.jaw))}
  // s.frost — сколько на звере инея (0 — нет, 1 — весь в инее): кончики шерсти белеют, и он дрожит
  hitGlow.multiplyScalar(Math.exp(-9*dt));const fz=A.frost=near(A.frost,s.frost||0,6,dt);
- // s.burn — сколько на звере огня: шерсть мерцает оранжевым
- const fb=(s.burn||0)*(.75+.25*sin(t*17)*sin(t*11));const gh=uGhost.value*(.8+.2*sin(t*3));uFlash.value.setRGB(hitGlow.r+.045*fz+.12*fb+.02*gh,hitGlow.g+.075*fz+.032*fb+.13*gh,hitGlow.b+.115*fz+.002*fb+.12*gh);uT.value=t;S.tick?.(t);uShade.value=near(uShade.value,s.sun,9,dt);
+ // s.wet — мокрая ли шерсть: [вся, нижняя часть, до какой высоты нижняя]
+// s.burn — сколько на звере огня: шерсть мерцает оранжевым
+ const fb=(s.burn||0)*(.75+.25*sin(t*17)*sin(t*11));const gh=uGhost.value*(.8+.2*sin(t*3));uFlash.value.setRGB(hitGlow.r+.045*fz+.12*fb+.02*gh,hitGlow.g+.075*fz+.032*fb+.13*gh,hitGlow.b+.115*fz+.002*fb+.12*gh);uT.value=t;if(s.wet){uWet.value.set(...s.wet);const k=1-.68*max(s.wet[0],s.wet[1]);skins??=beast.children.length?(()=>{const l=[];beast.traverse(q=>{if(q.isSkinnedMesh&&q.material.isMeshStandardMaterial&&!l.some(m=>m[0]===q.material))l.push([q.material,q.material.color.clone()])});return l})():null;if(k!==skinK&&skins){skinK=k;for(const[m,c]of skins)m.color.copy(c).multiplyScalar(k)}} /* кожа под мокрой шерстью тоже темнеет */ S.tick?.(t);uShade.value=near(uShade.value,s.sun,9,dt);
  beast.updateMatrixWorld(true);skeleton.update();uB.value.set(skeleton.boneMatrices.subarray(0,NB*16))}
 return{group:beast,head,animate,gear,load:(o,y)=>attach('chest',o,[0,y,-.08]),paw:(n,v)=>v.setFromMatrixPosition(BN[`f${n}2`].matrixWorld),land:v=>{A.sv+=clamp(v,0,12)*.17},debug:A,
  // получил удар: вспышка и поворот головы
