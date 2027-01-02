@@ -1,7 +1,7 @@
 // Сохранения. На сайте каждая запись зашифрована и с подписью: если её поправить руками, подпись не сойдётся,
 // и игра возьмёт запасную копию. Когда игра открыта с диска (у нас, для проверки), всё лежит обычным текстом.
 {
-  const SITE = location.protocol !== 'file:' || /[?&]seal\b/.test(location.search), box = localStorage, MARK = 's1.', KEYS = ['dcm-squad', 'dcm-kogot', 'dcm-bag', 'dcm-sparks', 'dcm-home', 'dcm-mail', 'dcm-lab'];
+  const SITE = location.protocol !== 'file:' || /[?&]seal\b/.test(location.search), box = localStorage, MARK = 's1.', KEYS = ['dcm-squad', 'dcm-kogot', 'dcm-bag', 'dcm-sparks', 'dcm-home', 'dcm-mail', 'dcm-lab', 'dcm-place'];
   const hash = text => { let a = 0x9e3779b1, b = 0x5f356495; for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); a = Math.imul(a ^ c, 0x85ebca6b); b = Math.imul(b ^ c, 0xc2b2ae35); a ^= a >>> 13; b ^= b >>> 15; } return (a >>> 0).toString(36) + (b >>> 0).toString(36); };
   // смешиваем буквы с длинным рядом чисел. Если смешать второй раз, получится то же, что было сначала
   const mix = (bytes, key) => { let n = parseInt(hash('лапа' + key).slice(0, 6), 36) | 1; return bytes.map(b => { n = Math.imul(n, 1103515245) + 12345 | 0; return b ^ n >>> 16 & 255; }); };

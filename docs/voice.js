@@ -18,7 +18,7 @@
       { name: 'Капитан', about: 'громко требует рыбу', cat: row('food', 6), rate: .7 },
       { name: 'Старый пират', about: 'скрипучий и ворчливый', cat: ['long0', 'wail0', 'wail1'], rate: .74 }] },
     alex: { name: 'Алекс', list: [
-      { name: 'Тень', about: 'недовольный и тихий', cat: row('wail', 3), rate: 1.04, soft: .7 },
+      { name: 'Тень', about: 'недовольный и тихий', cat: row('wail', 3), rate: 1.04, soft: .85 },
       { name: 'Быстрый', about: 'короткие «мяк!»', cat: ['one9', 'one10', 'one11'], rate: 1.08 },
       { name: 'Ленивый', about: 'медленный и сонный', cat: ['one0', 'one1', 'one3'], rate: .84 }] },
     kitten: { name: 'Звёздочка', list: [
@@ -55,9 +55,9 @@
     const pick = v => { let n = one(v.cat); for (let i = 0; i < 4 && n === last; i++) n = one(v.cat); return last = n; }; // два раза подряд одно и то же «мяу» не берём
     const CRY = {
       hello(v, r, o) { if (v.dog) { const d = play(pick(v), { rate: r, ...o }); play(pick(v), { ...o, rate: r * .96, t: d + .09 }); } else play(pick(v), { rate: r, ...o }); },
-      jump(v, r, o) { v.dog ? play(pick(v), { rate: r * 1.15, time: .14, ...o }) : play(v.mouse ? pick(v) : 'trill0', { rate: clamp(r, .7, 1.6) * 1.15, time: .26, ...o }); },
-      hit(v, r, o) { play(pick(v), { rate: r * 1.25, to: r * 1.1, time: .2, ...o }); if (!v.dog && !v.mouse) play(one(['hiss4', 'hiss5']), { ...o, rate: sqrt(r) * 1.2, time: .2, gain: o.gain * .5 }); },
-      hurt(v, r, o) { play(pick(v), { rate: r * (v.dog ? 2.1 : 1.45), to: r * (v.dog ? 1.5 : 1.05), time: .32, ...o }); },
+      jump(v, r, o) { v.dog ? play(pick(v), { rate: r * 1.15, time: .14, ...o }) : v.mouse ? play(pick(v), { ...o, rate: r * 1.15 }) : random() < .5 ? play('trill0', { ...o, rate: clamp(r, .7, 1.6), to: clamp(r, .7, 1.6) * 1.2, gain: o.gain * 1.3 }) : play(pick(v), { ...o, rate: r * 1.08, to: r * 1.3, time: .42 }); }, // то «мрр-р!», то короткое «мяв!» вверх
+      hit(v, r, o) { if (v.dog || v.mouse) return play(pick(v), { ...o, rate: r * 1.15, time: .3 }); if (random() < .6) play(pick(v), { ...o, rate: r * 1.15, to: r * .95, time: .42, gain: o.gain * 1.25 }); else { play(one(['hiss4', 'hiss5']), { ...o, rate: sqrt(r), time: .45, gain: o.gain * 1.1 }); play(pick(v), { ...o, rate: r * 1.2, time: .25, t: .12 }); } },
+      hurt(v, r, o) { play(pick(v), { rate: r * (v.dog ? 2.1 : 1.45), to: r * (v.dog ? 1.5 : 1.05), time: .55, ...o, gain: o.gain * 1.25 }); },
       power(v, r, o) { if (v.dog) { play('long0', { ...o, rate: r * .62, to: r * .7, time: 1.1, gain: o.gain * 1.2 }); play(pick(v), { ...o, rate: r, t: 1.05 }); } else { play(one(['hiss4', 'hiss5']), { ...o, rate: sqrt(r), time: .4, gain: o.gain * .7 }); play(pick(v), { ...o, rate: r * .9, to: r * 1.2, time: .7, t: .26 }); } },
       tired(v, r, o) { play(v.dog ? 'howl0' : pick(v), { ...o, rate: r * (v.dog ? 1.1 : .9), to: r * (v.dog ? .8 : .62), gain: o.gain * .8 }); },
       purr(v, r, o) { v.dog ? play('long0', { ...o, rate: r * .55, time: 1.8, gain: o.gain * .8 }) : play(one(['purr0', 'purr1']), { ...o, rate: clamp(r, .75, 1.35) }); },

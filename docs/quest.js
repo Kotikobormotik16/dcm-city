@@ -14,7 +14,7 @@ window.makeStory = () => {
     on, has: look => !on || look === 'felix' || squad.includes(look), needed: look => !on || READY.includes(look), // needed — нужно ли вообще лепить этого героя
     join(look) { if (!squad.includes(look)) squad.push(look); try { SAVE.setItem(KEY, JSON.stringify(squad)); } catch {} },
     // кнопка только для нас: сыграть с самого начала, как новый игрок
-    again() { try { SAVE.removeItem(KEY); SAVE.removeItem('dcm-kogot'); } catch {} location.search = ''; },
+    again() { try { SAVE.removeItem(KEY); SAVE.removeItem('dcm-kogot'); SAVE.removeItem('dcm-place'); } catch {} location.search = ''; },
   };
 };
 

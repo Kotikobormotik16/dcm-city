@@ -4,6 +4,9 @@
   const KEY = 'dcm-mute', FAR = 26, NEAR = 3; // дальше FAR метров не слышно, ближе NEAR — в полную громкость
   const PICK = { felix: 0, purga: 1, kogot: 1, alex: 0, kitten: 1, klyk: 2 }; // какой голос из трёх выбран
   const NAMES = { 'Уголёк': 'felix', 'Пурга': 'purga', 'Коготь': 'kogot', 'Алекс': 'alex', 'Звёздочка': 'kitten', 'Котёнок': 'kitten', 'Клык': 'klyk' };
+  const LOUD = 1.7; // общая громкость
+  // ограничитель: тихое делает слышнее, а слишком громкое прижимает, чтобы не хрипело
+  const mixer = ctx => { const g = ctx.createGain(), c = ctx.createDynamicsCompressor(); c.threshold.value = -14; c.knee.value = 8; c.ratio.value = 8; c.attack.value = .002; c.release.value = .12; g.gain.value = LOUD; g.connect(c).connect(ctx.destination); return g; };
   const ear = { x: 0, y: 0, z: 0, yaw: 0 }, last = {}, pitch = {}, log = []; let ctx = null, main = null, voice = null, mute = false, held = false;
   try { mute = localStorage.getItem(KEY) === '1'; } catch { /* память закрыта */ }
   const nameOf = who => NAMES[who] || who, voiceFor = (who, id) => { const k = nameOf(who), v = window.VOICE.voiceOf(k, PICK[k]) || window.VOICE.voiceOf('folk'); if (id === undefined) return v; return { ...v, rate: v.rate * (pitch[k + id] ??= .88 + Math.random() * .26) }; }; // у каждого жителя и пса своя высота голоса
@@ -16,12 +19,12 @@
   const soon = (key, gap) => { const now = performance.now() / 1000; if (now - (last[key] ?? -99) < gap) return true; last[key] = now; return false; };
   const ok = () => ctx && voice && !mute && !held;
   window.SOUND = {
-    log, ear, get mute() { return mute; }, get ready() { return !!voice; },
+    log, ear, mixer, get mute() { return mute; }, get ready() { return !!voice; },
     async start() { // зовёт кнопка «Играть»
-      if (ctx) return ctx.resume(); ctx = new AudioContext(); main = ctx.createGain(); main.gain.value = mute ? 0 : .8; main.connect(ctx.destination);
+      if (ctx) return ctx.resume(); ctx = new AudioContext(); main = mixer(ctx); if (mute) main.gain.value = 0;
       if (!window.MEOW) await window.loadLater('meow.js'); const v = window.makeVoice(ctx, main); await v.ready; voice = v;
     },
-    toggle() { mute = !mute; if (main) main.gain.value = mute ? 0 : .8; try { localStorage.setItem(KEY, mute ? '1' : '0'); } catch { /* память закрыта */ } return mute; },
+    toggle() { mute = !mute; if (main) main.gain.value = mute ? 0 : LOUD; try { localStorage.setItem(KEY, mute ? '1' : '0'); } catch { /* память закрыта */ } return mute; },
     hold(on) { if (on === held) return; held = on; if (ctx) on ? ctx.suspend() : ctx.resume(); }, // пауза: звук замирает вместе с игрой
     // одно «мяу»: kind — hello, jump, hit, hurt, power, tired, purr. id — номер жителя или пса, gap — не чаще, чем раз в столько секунд
     cry(who, kind, { at, id, gap = .35, gain = 1 } = {}) { if (!ok() || soon(nameOf(who) + (id ?? '') + (kind === 'hurt' || kind === 'tired' ? '!' : ''), gap)) return; const p = place(at); if (!p) return; log.push([nameOf(who), kind]); voice.cry(voiceFor(who, id), kind, p.gain * gain, p.where); },
