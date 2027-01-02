@@ -732,7 +732,7 @@ window.startGame = (T) => {
     if (g === 1) { R.v = min(LOG_SPEED, R.v + dt * 1.6, .35 + max(0, -.3 - tip) * 2.2); R.lx += s * R.v * dt; R.lz += c * R.v * dt; }
     world.log.put(R.lx, R.lz, R.a, up);
     const x = mix(R.x, R.lx - c * HOLD * R.side - s * .1, e), z = mix(R.z, R.lz + s * HOLD * R.side - c * .1, e);
-    me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.y = max(land(x, z), mix(-FLOAT, -.4, e)); me.turn = 0; me.ground = true; me.wet = WET_TIME;
+    me.vx = (x - me.x) / dt; me.vz = (z - me.z) / dt; me.x = x; me.z = z; me.y = max(land(x, z), mix(-FLOAT, .2 - .5 * HEROES[hero].size, e)) /* лапы ложатся на бревно и у большого Когтя, и у маленького Алекса */; me.turn = 0; me.ground = true; me.wet = WET_TIME;
     me.yaw += wrap(R.a + R.side * mix(PI / 2, .95, e) - me.yaw) * (1 - exp(-5 * dt)); // сначала поворачивается к бревну, потом немного вперёд
     if ((R.wet -= dt) < 0) { R.wet = up < 1 ? .12 : .4; world.wave.ring(R.lx - s * L * R.v * .3, R.lz - c * L * R.v * .3, up < 1 ? .9 : 1.2); if (up < 1) { const k = (Math.random() * 2 - 1) * L; world.drops.burst(R.lx + s * k, 0, R.lz + c * k, 4, 1.3, 0, .25); } }
     if (g === 1 && (tip > -.32 || land(x, z) > -FLOAT + .06 || R.t > 20)) { ride = null; mustShake = true; me.vx = s * .8; me.vz = c * .8; me.stamina = max(me.stamina, 30); world.drops.burst(me.x, 0, me.z, 10, 1.5, 0, .3); toast('Берег уже близко! Дальше сам'); } // управление сразу у игрока
