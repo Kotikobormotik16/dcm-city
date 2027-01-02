@@ -12,14 +12,17 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #9fc3dd; color: #fff; font: 17px/1.45 system-ui, sans-serif; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
 #menu { position: fixed; inset: 0; display: grid; place-items: center start; padding: 0 0 0 7vw; background: linear-gradient(90deg, #0d1a26e6, #0d1a2699 38%, #0d1a2600 68%); }
-#menu[hidden] { display: none; }
+#menu[hidden], #menu [hidden] { display: none; }
+#menu { grid-template-columns: 300px minmax(0, 620px); gap: 48px; align-items: center; } #menu .main { display: grid; gap: 12px; } #menu nav { display: grid; gap: 10px; } #menu .main button { width: 100%; text-align: left; } #menu #go { padding: 20px 30px; font-size: 24px; } #menu nav button { margin: 0; padding: 14px 22px; font-size: 18px; background: #ffffff26; color: #fff; } #menu nav button:hover { background: #ffffff40; } #menu nav [aria-expanded=true] { background: #f3ecdf; color: #1c2731; }
+#page { width: 100%; max-height: 92vh; overflow: auto; scrollbar-width: thin; scrollbar-color: #4a6478 #0a1722; padding: 24px 28px; background: #122433f2; border-radius: 20px; } #page h2 { margin: 0 0 16px; font-size: 30px; line-height: 1.1; } #page dl { margin: 0; } #page p { margin: 0 0 14px; max-width: 54ch; } #page a, #copy { display: inline-block; margin-bottom: 20px; padding: 13px 20px; font: 600 17px/1 system-ui, sans-serif; background: #b9d43a; color: #16202a; border-radius: 10px; text-decoration: none; } #page a { margin-bottom: 0; } #page a:hover { background: #cbe54c; }
+#done .count { color: #ffc23d; font-weight: 600; } #done ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; } #done li { display: grid; grid-template-columns: 42px 1fr auto; gap: 14px; align-items: center; padding: 6px 14px; background: #0a1722; border-radius: 12px; } #done li svg { width: 42px; height: 38px; fill: #ffffff2b; } #done .ok svg { fill: #ffc23d; } #done li b, #done li span { display: block; line-height: 1.3; } #done li span { font-size: 15px; color: #c3ced8; } #done li em { font-style: normal; font-size: 15px; white-space: nowrap; } #done li i { display: block; height: 7px; margin-top: 6px; background: #ffffff1f; border-radius: 4px; overflow: hidden; } #done li s { display: block; height: 100%; background: #46b4f5; border-radius: 4px; }
+@media (max-width: 1000px) { #menu { grid-template-columns: 250px minmax(0, 1fr); gap: 20px; padding: 0 16px; } } @media (max-height: 760px) { #menu .main, #page > div { zoom: .84; } }
 #players { margin: 16px 0 0; font-size: 15px; color: #cfdbe6; } #players[hidden] { display: none; }
 h1 { margin: 0 0 18px; font-size: 58px; line-height: 1; letter-spacing: -.02em; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 18px; margin: 0 0 28px; align-items: center; }
 dt { display: flex; gap: 5px; } dd { margin: 0; }
 kbd { min-width: 34px; padding: 4px 9px; text-align: center; font: 600 15px/1.4 system-ui, sans-serif; background: #f3ecdf; color: #1c2731; border-radius: 6px; box-shadow: 0 3px 0 #a89c88; }
 button { font: 600 20px/1 system-ui, sans-serif; padding: 16px 30px; color: #16202a; background: #b9d43a; border: 0; border-radius: 10px; cursor: pointer; }
-#other { margin-left: 12px; background: #ffffff26; color: #fff; } #other:hover { background: #ffffff40; } #other[hidden], #mode[hidden] { display: none; } #mode { margin-left: 12px; background: #ffffff26; color: #fff; }
 button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cursor: default; }
 :focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 #heroes { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; pointer-events: none; }
@@ -52,7 +55,7 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 #coins svg { width: 42px; height: 42px; display: block; } #coins.jump svg { animation: jump .45s ease-out; } @keyframes jump { 40% { transform: scale(1.45) rotate(-14deg); } }
 #about { position: fixed; right: 22px; bottom: 22px; width: 350px; padding: 16px 20px 16px 16px; display: grid; grid-template-columns: 92px 1fr; gap: 14px; align-items: center; background: #0d1a26e6; border-radius: 16px; opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 6; }
 #about svg { width: 92px; height: 92px; display: block; } #about b { display: block; font-size: 22px; line-height: 1.2; color: #ffc23d; margin-bottom: 4px; } #about p { margin: 0; font-size: 15px; line-height: 1.4; }
-#about.on, #menu:not([hidden]) ~ #about { opacity: 1; }
+#about.on, #menu:not([hidden]) ~ #about { opacity: 1; } #menu:not([hidden]):has(#page:not([hidden])) ~ #about { opacity: 0; }
 #map { position: fixed; right: 22px; top: 86px; width: 190px; pointer-events: none; } #map[hidden] { display: none; }
 #map i { display: block; position: relative; width: 190px; height: 190px; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 4px #0d1a26b3; } #map canvas { width: 190px; height: 190px; display: block; }
 #map u { position: absolute; left: -8px; top: -10px; width: 16px; height: 20px; background: #fff; clip-path: polygon(50% 0, 100% 100%, 50% 76%, 0 100%); filter: drop-shadow(0 0 2px #000); }
@@ -138,8 +141,14 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
 <div id="trade" role="dialog" aria-label="Магазин" hidden><section><header><h2></h2><span class="role"></span><span><kbd>F</kbd> уйти</span></header><p class="says"></p><div class="bar"><div class="tabs"></div><div class="have"></div></div><div class="goods"></div><div class="info" aria-live="polite"></div></section></div>
 <div id="stars" role="img" hidden></div>
 <div id="hint" hidden></div><div id="boosts"></div>
-<div id="menu"><div>
+<div id="menu"><div class="main">
   <h1>DCM City</h1>
+  <button id="go" disabled>Герои просыпаются…</button>
+  <nav aria-label="Меню"><button type="button" data-page="keys" aria-expanded="false">Управление</button><button type="button" data-page="done" aria-expanded="false">Достижения</button><button type="button" data-page="help" aria-expanded="false">Поддержать проект</button><button id="mute" hidden></button><button id="other" hidden></button><button id="mode" hidden></button></nav>
+  <p id="players" hidden></p>
+</div>
+<section id="page" hidden>
+  <div id="keys" hidden><h2>Управление</h2>
   <dl>
     <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></dt><dd>бегать</dd>
     <dt><kbd>W</kbd><kbd>W</kbd></dt><dd>ускориться: нажми два раза и держи</dd>
@@ -155,22 +164,27 @@ button:hover { background: #cbe54c; } button:disabled { background: #8d9aa5; cur
     <dt><kbd>M</kbd></dt><dd>большая карта</dd>
     <dt><kbd>Esc</kbd></dt><dd>пауза и обратно в игру</dd>
   </dl>
-  <button id="go" disabled>Герои просыпаются…</button><button id="other" hidden></button><button id="mode" hidden></button><button id="mute" hidden></button>
-  <p id="players" hidden></p>
-</div></div>
+  </div>
+  <div id="done" hidden><h2>Достижения</h2><div class="list"></div></div>
+  <div id="help" hidden><h2>Поддержать проект</h2>
+    <p>Игра бесплатная, и платить ничего не надо. Помочь можно так:</p>
+    <p><b>Позови друзей.</b> Скопируй ссылку и отправь тем, кому понравятся коты.</p><button type="button" id="copy">Скопировать ссылку</button>
+    <p><b>Поставь звезду.</b> На GitHub, где живёт игра, есть кнопка Star. Для неё нужен аккаунт: если его нет, попроси взрослого.</p><a href="https://github.com/kotikobormotik16/dcm-city" target="_blank" rel="noopener">Открыть GitHub</a>
+  </div>
+</section></div>
 <div id="coins" aria-live="polite"></div>
 <div id="about"><i></i><div><b>Искра</b><p>Уголёк от первого костра на горе. Огонь внутри не гаснет никогда. На острове, где можно замёрзнуть, тепло дороже золота.</p></div></div>
 <script>
 // Подключаем three.js (он умеет рисовать 3D), а потом наши файлы по очереди
 (async () => {
   const go = document.querySelector('#go');
-  const VER = '?v=868353e'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
+  const VER = '?v=dc342af'; // номер версии: на сайте его вписывает робот, чтобы браузер не показывал старые файлы из своей памяти
   const load = src => new Promise((ok, bad) => { const s = document.createElement('script'); s.src = src + VER; s.onload = ok; s.onerror = () => bad(new Error('Не нашёлся файл ' + src)); document.head.append(s); });
   let T;
   try { T = await import('https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js'); }
   catch { go.textContent = 'Нет интернета. Включи его и нажми F5'; return; }
   try {
-    for (const f of ['save.js', 'voice.js', 'sound.js', 'ambience.js', 'place.js', 'sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'alley.js', 'ship.js', 'shore.js', 'climb.js', 'lab.js', 'boss.js', 'kitten.js', 'labquest.js', 'labplay.js', 'weather.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'target.js', 'marks.js', 'coinart.js', 'coins.js', 'goods.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'main.js']) await load(f);
+    for (const f of ['save.js', 'voice.js', 'sound.js', 'ambience.js', 'place.js', 'sky.js', 'world.js', 'houses.js', 'rooms.js', 'play.js', 'home.js', 'mail.js', 'atlas.js', 'mountain.js', 'plants.js', 'alley.js', 'ship.js', 'shore.js', 'climb.js', 'lab.js', 'boss.js', 'kitten.js', 'labquest.js', 'labplay.js', 'weather.js', 'achieve.js', 'island.js', 'beast.js', 'cats.js', 'kogot.js', 'dogbody.js', 'folk.js', 'people.js', 'wanted.js', 'tricks.js', 'dog.js', 'heal.js', 'cold.js', 'fire.js', 'strike.js', 'shield.js', 'mouse.js', 'quest.js', 'idle.js', 'target.js', 'marks.js', 'coinart.js', 'coins.js', 'goods.js', 'bag.js', 'worker.js', 'sellers.js', 'trade.js', 'main.js']) await load(f);
     await new Promise(r => setTimeout(r, 30));
     window.startGame(T);
     go.disabled = false; go.textContent = 'Играть'; go.focus();

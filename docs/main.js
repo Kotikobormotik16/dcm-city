@@ -309,6 +309,10 @@ window.startGame = (T) => {
   const resume = () => { play(); capture(); relock = true; };
   $('#go').onclick = () => { play(); capture(); window.SOUND.start().catch(() => {}); };
   const mute = $('#mute'), muteText = () => { mute.textContent = window.SOUND.mute ? 'Звук: выключен' : 'Звук: включён'; }; mute.hidden = false; muteText(); mute.onclick = () => { window.SOUND.toggle(); muteText(); };
+  // страницы меню: вторая кнопка закрывает ту, что открыта. Управление, достижения, помощь
+  const tabs = [...document.querySelectorAll('#menu [data-page]')], page = name => { if (name === 'done') $('#done .list').innerHTML = deeds ? deeds.html() : '<p>Достижения открываются на острове.</p>'; $('#page').hidden = !name; for (const b of tabs) { const on = b.dataset.page === name; b.setAttribute('aria-expanded', on); $('#' + b.dataset.page).hidden = !on; } };
+  for (const b of tabs) b.onclick = () => page(b.getAttribute('aria-expanded') === 'true' ? '' : b.dataset.page);
+  $('#copy').onclick = async () => { const url = 'https://kotikobormotik16.github.io/dcm-city/'; try { await navigator.clipboard.writeText(url); $('#copy').textContent = 'Ссылка скопирована'; } catch { $('#copy').textContent = url; } setTimeout(() => $('#copy').textContent = 'Скопировать ссылку', 4000); };
   $('#other').textContent = YARD ? 'На остров' : 'Тренировочная площадка'; $('#other').hidden = false;
   $('#other').onclick = () => { location.search = YARD ? '' : '?map=yard'; };
   if (location.protocol === 'file:' && !YARD) { const b = $('#mode'); b.hidden = false; b.textContent = 'Начать историю заново'; b.onclick = () => story.again(); } // кнопка только для нас: на сайте её нет
@@ -972,7 +976,7 @@ window.startGame = (T) => {
     const look = wrap(camYaw + PI - me.yaw);
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
-    hear(dt); cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
+    hear(dt); deeds?.update(dt); cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
     cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
@@ -1007,6 +1011,7 @@ window.startGame = (T) => {
       sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5, rain: world.weather.now.rain, thunder: world.weather.thunder });
     if (!me.ground) fellBy = me.vy; else fellBy = 0;
   }
+  const deeds = YARD ? null : window.makeAchieve({ toast, look: () => ({ x: me.x, z: me.z, high: me.y, ground: me.ground, swim: me.swim, ride: !!ride, ko: me.ko > 0, sparks: purse.have, squad: HEROES.filter((h, i) => story.has(h.look)).length, stars: wanted?.stars || 0, hour: world.sky.state.hour, indoor: world.indoor() > .5, under: !!world.lab?.inside, rain: world.weather.now.rain, gray: world.weather.now.gray }) });
   const memo = YARD ? null : window.makePlace(me, {
     hero: () => hero, choose, hour: () => world.sky.state.hour, setHour: h => { world.sky.state.hour = h; }, move: putCat, cam: () => camYaw, lab: world.lab,
     floorAt: (x, z, y) => { world.layer?.(y); return floorAt(x, z, y); }, solid: (x, y, z) => close(x, z).some(b => b.y0 < y + .35 && b.y1 > y + .25 && inside(b, x, z)),
