@@ -7,6 +7,7 @@ window.ACHIEVEMENTS = {
   top: { name: 'Выше облаков', text: 'Забраться на самую вершину горы', is: s => s.top && s.ground && !s.under },
   swim: { name: 'Кот-моряк', text: 'Проплыть 100 метров', is: s => s.swam >= 100, part: s => [Math.floor(s.swam), 100] },
   run: { name: 'Быстрые лапы', text: 'Пробежать 10 километров', is: s => s.ran >= 10000, part: s => [Math.floor(s.ran / 100) / 10, 10] },
+  fish: { name: 'Рыбак', text: 'Поймать 10 рыб', is: s => s.fish >= 10, part: s => [s.fish, 10] },
   storm: { name: 'Гроза нипочём', text: 'Пробыть под грозой целую минуту', is: s => s.storm >= 60, part: s => [Math.floor(s.storm), 60] },
   owl: { name: 'Ночная сова', text: 'Гулять по острову в три часа ночи', is: s => s.hour >= 3 && s.hour < 4 && !s.indoor && !s.under },
   chase: { name: 'Ищи ветра в поле', text: 'Уйти от погони с тремя звёздами', is: s => s.escaped },
@@ -16,9 +17,9 @@ window.ACHIEVEMENTS = {
 };
 window.makeAchieve = ({ look, toast }) => {
   const ALL = window.ACHIEVEMENTS, KEY = 'dcm-done', $ = q => document.querySelector(q), { hypot, min } = Math;
-  let have = {}, sum = { ran: 0, swam: 0, storm: 0 }, old = null, wait = 1, dirty = 0, chased = 0, line = [], last = {};
+  let have = {}, sum = { ran: 0, swam: 0, storm: 0, fish: 0 }, old = null, wait = 1, dirty = 0, chased = 0, line = [], last = {};
   try { const s = JSON.parse(SAVE.getItem(KEY)); if (s) { have = s.have || {}; Object.assign(sum, s.sum); } } catch { /* память закрыта */ }
-  const save = () => { dirty = 0; try { SAVE.setItem(KEY, JSON.stringify({ have, sum: { ran: Math.round(sum.ran), swam: Math.round(sum.swam), storm: Math.round(sum.storm) } })); } catch { /* память закрыта */ } };
+  const save = () => { dirty = 0; try { SAVE.setItem(KEY, JSON.stringify({ have, sum: { ran: Math.round(sum.ran), swam: Math.round(sum.swam), storm: Math.round(sum.storm), fish: sum.fish } })); } catch { /* память закрыта */ } };
   const kept = key => { try { return JSON.parse(SAVE.getItem(key)) || {}; } catch { return {}; } };
   const PAW = '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="21" rx="6.5" ry="5.5"/><circle cx="7.5" cy="14.5" r="2.8"/><circle cx="13" cy="9.5" r="3"/><circle cx="19" cy="9.5" r="3"/><circle cx="24.5" cy="14.5" r="2.8"/></svg>';
   const state = () => ({ ...look(), ...sum, mail: kept('dcm-mail').done || 0, kitten: kept('dcm-lab').kitten === 'дома', escaped: chased === 2, rare: Object.values(kept('dcm-bag').rare || {}).reduce((a, b) => a + b, 0) });
