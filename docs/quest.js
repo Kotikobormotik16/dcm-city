@@ -25,8 +25,8 @@ window.makeBubble = (T, scene) => {
   return {
     who: '', get on() { return left > 0; }, // who — чьим голосом мяукать
     front(on) { s.material.depthTest = !on; }, // true — облачко поверх всего: его не закроют ни мачта, ни хвост героя
-    say(text, time = 2.4, dog = false) {
-      left = time; fresh = text; voice = dog && !this.who ? 'dog' : this.who || 'folk'; g.clearRect(0, 0, 768, 256); g.font = '700 50px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    say(text, time = 2.4, dog = false, mute = false) { // mute — только надпись, без мяуканья
+      left = time; fresh = mute ? '' : text; voice = dog && !this.who ? 'dog' : this.who || 'folk'; g.clearRect(0, 0, 768, 256); g.font = '700 50px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
       const lines = ['']; for (const w of text.split(' ')) { const q = (lines.at(-1) + ' ' + w).trim(); if (g.measureText(q).width > 640) lines.push(w); else lines[lines.length - 1] = q; }
       const w = Math.max(...lines.map(l => g.measureText(l).width)) + 70, h = lines.length * 62 + 34, x = (768 - w) / 2, y = 222 - h; g.fillStyle = dog ? '#3a1712' : '#f6f1e4'; g.strokeStyle = dog ? '#f0a070' : '#22303c'; g.lineWidth = 7; g.lineJoin = 'round';
       g.beginPath(); g.roundRect(x, y, w, h, 34); g.stroke(); g.beginPath(); g.moveTo(360, 220); g.lineTo(384, 250); g.lineTo(408, 220); g.stroke(); g.fill(); g.beginPath(); g.roundRect(x, y, w, h, 34); g.fill();

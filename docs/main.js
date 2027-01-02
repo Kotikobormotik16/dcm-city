@@ -958,7 +958,9 @@ window.startGame = (T) => {
   // победил — получил немного искр. С одного и того же жителя или пса — не чаще раза в пять минут
   const paid = new Map(); function loot(n, foe) { const now = performance.now(); if (now - (paid.get(foe) ?? -1e9) < LOOT_WAIT * 1000) return; paid.set(foe, now); purse.add(n); targetBar.number(n, foe.chest, camera, true, 'coin'); }
   const town = world.rooms ? window.makeTown(world, { floorAt, close }) : null; if (town) town.under = floorAt;
-  const people = town ? window.makePeople(T, SUN, scene, { world, town, me, crime: (n, q) => { victim = q; wanted.crime(n); if (n === 3) loot(LOOT_FOLK, q); }, hour: () => world.sky.state.hour, sellersReady: () => sellers.ready }) : null;
+  const people = town ? window.makePeople(T, SUN, scene, { world, town, me, crime: (n, q) => { victim = q; wanted.crime(n); if (n === 3) loot(LOOT_FOLK, q); }, hour: () => world.sky.state.hour, sellersReady: () => sellers.ready,
+    // что сейчас делает игрок: жители это замечают
+    deeds: () => ({ stars: wanted?.stars || 0, burning: me.burn > 0, swing: !!attack, bath: me.wade > .06 && hypot(me.x - world.fount.x, me.z - world.fount.z) < 4, cart: !!ride?.cart, speed: hypot(me.vx, me.vz), mail: !!mail?.chew, soaked: soak.all > .5, hero: HEROES[hero].look, trader: trader && trader.state !== 'нет' }) }) : null;
   // видит ли пёс героя: летит ли луч от его глаз до кота, не задев стену
   const see = (a, b) => { const o = [a.x, a.y + 1, a.z], d = [b.x - a.x, b.y + .5 - o[1], b.z - a.z], l = hypot(...d) || 1; return rayHit(o, d.map(v => v / l), l, 0) > l - .4; };
   const wanted = town ? window.makeWanted(T, SUN, scene, { world, town, people, me, see, toast, loot: q => loot(LOOT_DOG, q), makeBar: name => window.makeHealthBar(T, name) }) : null;
