@@ -9,7 +9,7 @@ window.makeWeather = (T, scene, { sky, ground, BOXES, SIZE, HALF, seed = Math.ra
     storm: { gray: 1, rain: 1, fog: .32, bolt: true, long: [1.5, 2.5], often: 3 },
     fog: { gray: .35, rain: 0, fog: 1, long: [1.5, 2.5], often: 3 },
   };
-  const now = { kind: 'clear', gray: 0, rain: 0, fog: 0, wet: 0, flash: 0 }, U = { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uShine: { value: new T.Color() } };
+  const now = { kind: 'clear', gray: 0, rain: 0, fog: 0, wet: 0, flash: 0, boom: 0 }, U = { uWet: { value: 0 }, uRain: { value: 0 }, uTime: { value: 0 }, uShine: { value: new T.Color() } };
   let left = (KINDS.clear.long[0] * .6 + seed() * 2) * 60, bolt = 6, beat = [], thunder = [];
   const choose = kind => { now.kind = kind; const [a, b] = KINDS[kind].long; left = (a + seed() * (b - a)) * 60; bolt = 5 + random() * 5; };
   // после любой погоды снова проясняется, а после ясной выпадает случайная
@@ -58,7 +58,7 @@ window.makeWeather = (T, scene, { sky, ground, BOXES, SIZE, HALF, seed = Math.ra
       // молния: две-три вспышки подряд, а гром приходит позже. Чем дальше молния, тем дольше ждать
       if (K.bolt && now.gray > .8 && (bolt -= dt) < 0) { bolt = 7 + random() * 13; const far = .5 + random() * 3.5; beat = [[0, 1], [.09, .25], [.16, .8], [.3, 0]].map(([t, v]) => [t, v * (1.15 - far * .17)]); beat.t = 0; thunder.push({ wait: far, far }); }
       let want = 0; if (beat.length) { beat.t += dt; for (const [t, v] of beat) if (beat.t >= t) want = v; if (beat.t > .7) beat = []; } now.flash += (want - now.flash) * min(1, dt * (want > now.flash ? 40 : 9));
-      for (const t of thunder) t.wait -= dt;
+      for (let i = thunder.length; i--;) { const t = thunder[i]; if (t.wait >= 0 && t.wait < dt && t.far < 2.4) now.boom++; if ((t.wait -= dt) < -1) thunder.splice(i, 1); } // boom — сколько раз гремело совсем рядом: от этого пугаются звери
       // снег на горе вместо дождя: там свои снежинки
       const cold = clamp((y - 24) / 8), show = U.uRain.value > 0 && cold < 1; fall.visible = rings.visible = show && open > .02; common.uC.value.copy(eye); common.uFlash.value = now.flash;
       if (rings.visible) { turn += dt * 620 * now.rain * (1 - cold); for (; turn > 1; turn--) { const i = ring++ % RINGS, a = eye.x + (random() - .5) * 20, b = eye.z + (random() - .5) * 20, h = max(ground(a, b), roof(a, b), 0); at.set([a, h + .02, b, U.uTime.value - random() * dt], i * 4); } spots.needsUpdate = true; }

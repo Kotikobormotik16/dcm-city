@@ -72,6 +72,8 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
   const SEE = 62;                 // дальше этого прохожих не видно, там их и нет
 
   const late = () => { const h = hour(); return h >= BED || h < UP; };
+  // дождь: почти все бегут по домам, гуляют только те, кому он нравится. Гром пугает тех, кто на улице
+  const WET = 3, pours = () => (world.weather?.now.rain || 0) > .22, hides = q => late() || (pours() && !q.brave);
   // ближайшая дверь на улицу: [точка перед дверью, сама дверь]. К ней житель идёт спать
   const porches = []; for (const d of world.doors) { if (abs(d.y - world.ground(d.x, d.z)) > .7) continue; for (const s of [1, -1]) { const x = d.x + sin(d.yaw) * s * 1.05, z = d.z + cos(d.yaw) * s * 1.05; if (!town.housed(x, z, .1) && town.dry(x, z) && town.housed(d.x - sin(d.yaw) * s * .8, d.z - cos(d.yaw) * s * .8)) { porches.push({ x, z, d, s }); break; } } }
   const porch = at => porches.reduce((a, b) => hypot(b.x - at.x, b.z - at.z) < hypot(a.x - at.x, a.z - at.z) ? b : a, porches[0]);
@@ -121,7 +123,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     for (let i = 0; i < 14; i++) {
       const a = town.net[floor(random() * town.net.length)], b = a.to[floor(random() * a.to.length)], k = random(), x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, l = hypot(x - me.x, z - me.z);
       if (l > SEE - 6 || l < (first ? 7 : 16) || (!first && l < 48 && seen(x, me.y, z)) || !town.dry(x, z) || list.some(p => p.on && hypot(p.at.x - x, p.at.z - z) < 4)) continue;
-      const y = town.floor(x, z, 99); Object.assign(q.at, { x, z, y, vx: 0, vz: 0, yaw: atan2(b.x - a.x, b.z - a.z) }); Object.assign(q, { on: true, room: null, base: y, node: b, prev: a, hp: HEALTH, wait: 0, pace: .95 + random() * .7, stuck: 0, hello: 0, pass: 0, jam: 0, climb: 0, went: 1, pose: null, w: 0 }); go(q, 'идёт');
+      const y = town.floor(x, z, 99); Object.assign(q.at, { x, z, y, vx: 0, vz: 0, yaw: atan2(b.x - a.x, b.z - a.z) }); Object.assign(q, { on: true, room: null, base: y, node: b, prev: a, hp: HEALTH, wait: 0, pace: .95 + random() * .7, stuck: 0, hello: 0, pass: 0, jam: 0, climb: 0, went: 1, pose: null, w: 0, brave: pours() || random() < .15 }); go(q, 'идёт');
       const L = lairs[q.s.kind], i0 = list.indexOf(q); label(q, L[(i0 * 7 + floor(random() * 3) * 5) % L.length].owner); return;
     }
   }
@@ -137,18 +139,19 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
   // под лапами пол, а не дыра лестницы
   const steady = (R, x, z, y) => [[.3, 0], [-.3, 0], [0, .3], [0, -.3]].every(([a, b]) => abs(town.under(x + a, z + b, y + .1) - y) < .08);
 
-  let slow = 0, begun = false;
+  let slow = 0, begun = false, boom = 0;
   return {
     list, cops, homes, get ready() { return !left; }, off, seen, spawn, settle, avoid, taken,
     near: r => list.filter(q => q.on && hypot(q.at.x - me.x, q.at.z - me.z) < r),
     update(dt, camera) {
       eye = camera.position; frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       if ((slow -= dt) < 0) { // решаем, кого впустить и кого отпустить, несколько раз в секунду
-        slow = .25; const out = list.filter(q => q.on && !q.room), night = late(), want = !night && town.nearest(me.x, me.z) ? DAY : 0;
+        slow = .25; const out = list.filter(q => q.on && !q.room), night = late(), want = !night && town.nearest(me.x, me.z) ? pours() ? WET : DAY : 0;
         for (const q of out) { const l = hypot(q.at.x - me.x, q.at.z - me.z); if (l > SEE + 8 || (l > (night ? 14 : 34) && (out.length > want || l > SEE - 8) && !seen(q.at.x, q.at.y, q.at.z))) off(q); }
         const start = !begun && list.length > 5; for (let i = out.length; i < min(want, list.length - 4) && i < out.length + (start ? 6 : 1); i++) spawn(!begun); if (left === 0 || out.length > 8) begun = true;
         for (const R of homes) { const here = R.ready && !R.own; if (R.guest?.room === R && R.night !== night && R.guest.alive && !seen(R.guest.at.x, R.guest.at.y, R.guest.at.z)) { off(R.guest); R.guest = null; } /* стемнело или рассвело: хозяин лёг спать или проснулся, пока никто не смотрит */ if (R.guest && (!here || R.guest.room !== R)) { if (R.guest.room === R) off(R.guest); R.guest = null; } if (here && !R.guest && abs(me.x - R.S.x) + abs(me.z - R.S.z) < 16) settle(R); }
       }
+      if (world.weather && boom !== world.weather.now.boom) { boom = world.weather.now.boom; if (boom) for (const q of list) if (q.on && !q.room && ['идёт', 'домой'].includes(q.state)) { q.wait = 0; go(q, 'боится'); } }
       for (const q of list) if (q.on) move(q, dt, camera);
     },
   };
@@ -171,10 +174,10 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
   function move(q, dt, camera) {
     const { at, body } = q; q.t += dt; q.life += dt; const dx = me.x - at.x, dz = me.z - at.z, l = hypot(dx, dz) || 1e-6, to = atan2(dx, dz), still = q.room, close = l < 5 && abs(me.y - at.y) < 1.6; let wx = 0, wz = 0, face = null, rate = 5, pose = null, jaw = 0, wag = 0;
     const walk = (a, v) => { const k = clamp(1.25 - abs(wrap(a - at.yaw)), .1, 1); wx = sin(a) * v * k; wz = cos(a) * v * k; face = a; };
-    if (q.state === 'идёт' && !q.room && porches.length && late()) { go(q, 'домой'); q.porch = porch(at); q.trail = null; q.lost = 0; }
+    if (q.state === 'идёт' && !q.room && porches.length && hides(q)) { go(q, 'домой'); q.porch = porch(at); q.trail = null; q.lost = 0; }
     if (q.state === 'домой') { // вечер: идёт к ближайшей двери, заходит и ложится спать
-      const p = q.porch, far = hypot(p.x - at.x, p.z - at.z); if (!late()) { go(q, 'идёт'); q.node = q.prev = null; } else if (far < .55) { go(q, 'входит'); p.d.v -= p.s * 7; } // толкает дверь
-      else { const w = town.way(q, p.x, p.z), a = w ? atan2(w[0] - at.x, w[1] - at.z) : atan2(p.x - at.x, p.z - at.z); walk(a + (q.dodge || (far > 2 ? avoid(q, a) : 0)), q.pace * 1.45); rate = 7; if ((q.went ?? 9) < q.pace * .3) { if ((q.stuck += dt) > 1) { q.stuck = 0; q.dodge = q.dodge ? -q.dodge : (random() < .5 ? 1.1 : -1.1); q.dodgeT = .9; if (++q.lost > 4) { q.lost = 0; q.climb = 1.3; } } } else q.stuck = max(0, q.stuck - dt); if (q.dodge && (q.dodgeT -= dt) < 0) q.dodge = 0; }
+      const p = q.porch, far = hypot(p.x - at.x, p.z - at.z); if (!hides(q)) { go(q, 'идёт'); q.node = q.prev = null; } else if (far < .55) { go(q, 'входит'); p.d.v -= p.s * 7; } // толкает дверь
+      else { const w = town.way(q, p.x, p.z), a = w ? atan2(w[0] - at.x, w[1] - at.z) : atan2(p.x - at.x, p.z - at.z); walk(a + (q.dodge || (far > 2 ? avoid(q, a) : 0)), q.pace * (late() ? 1.45 : 2.3)); rate = 7; if ((q.went ?? 9) < q.pace * .3) { if ((q.stuck += dt) > 1) { q.stuck = 0; q.dodge = q.dodge ? -q.dodge : (random() < .5 ? 1.1 : -1.1); q.dodgeT = .9; if (++q.lost > 4) { q.lost = 0; q.climb = 1.3; } } } else q.stuck = max(0, q.stuck - dt); if (q.dodge && (q.dodgeT -= dt) < 0) q.dodge = 0; }
     } else if (q.state === 'входит') { const d = q.porch.d, a = atan2(d.x - sin(d.yaw) * q.porch.s * .9 - at.x, d.z - cos(d.yaw) * q.porch.s * .9 - at.z); walk(a, 1.3); rate = 9; if (q.t > 1.25) return off(q);
     } else if (q.state === 'идёт') {
       if (q.wait > 0) { q.wait -= dt; if (q.sits) pose = q.poses.sit(); if (l < 2.2 && close) { face = to; wag = q.dog ? .7 : 0; } }
@@ -188,7 +191,7 @@ window.makePeople = (T, SUN, scene, { world, town, me, crime, hour, sellersReady
     } else if (q.state === 'бежит') { // убегает от игрока по улице
       if (!q.node || hypot(q.node.x - at.x, q.node.z - at.z) < .9) { const from = q.node || town.nearest(at.x, at.z); if (from) q.node = (q.node ? from.to : [from, ...from.to]).reduce((a, b) => { const k = n => hypot(n.x - me.x, n.z - me.z) - (abs(wrap(atan2(n.x - at.x, n.z - at.z) - to)) < .8 ? 30 : 0); return k(b) > k(a) ? b : a; }); }
       walk(q.t < .35 || !q.node ? to + PI : atan2(q.node.x - at.x, q.node.z - at.z), q.dog ? 5 : 4.6); rate = 10; jaw = .3; if (q.t > FLEE && l > 9) { go(q, 'идёт'); q.prev = null; }
-    } else if (q.state === 'боится') { pose = q.poses.fear(); face = to + PI * .75; if (q.t > 5 && !(l < 2)) go(q, q.home || 'дома'); }
+    } else if (q.state === 'боится') { pose = q.poses.fear(); if (q.room) { face = to + PI * .75; if (q.t > 5 && !(l < 2)) go(q, q.home || 'дома'); } else if (q.t > 1.1) go(q, 'идёт'); } // на улице испугался грома: присел и пошёл дальше
     else if (q.state === 'лежит') { if (q.t > LIE) { q.hp = HEALTH; go(q, q.room ? 'боится' : 'бежит'); } }
     else if (q.state === 'спит') pose = q.poses.sleep();
     else { pose = q.poses.sit(); if (close && l < 4) { face = to; rate = 2; wag = q.dog ? .5 : 0; } } // дома: сидит и поворачивается к гостю

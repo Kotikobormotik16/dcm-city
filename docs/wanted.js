@@ -13,7 +13,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, loot,
   const HIDE = 6, COOL = 7;             // сколько секунд нужно прятаться, чтобы звёзды замигали, и сколько — чтобы погасла одна
 
   const box = document.querySelector('#stars'); box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8l3.1 6.6 7.1.9-5.2 5 1.3 7.2L12 18l-6.3 3.5L7 14.3l-5.2-5 7.1-.9z"/></svg>'.repeat(5);
-  let heat = 0, stars = 0, lost = 0, slow = 0, wasKo = false; const units = [], known = { x: 0, z: 0 };
+  let heat = 0, stars = 0, lost = 0, slow = 0, wasKo = false, boom = 0; const units = [], known = { x: 0, z: 0 };
   const place = () => { const y = world.ground(me.x, me.z); return y > 14 ? 'горы' : hypot(me.x - 175, me.z + 85) < 75 ? 'ферма' : 'город'; };
   const show = () => { [...box.children].forEach((s, i) => s.classList.toggle('on', i < stars)); box.hidden = !stars; box.setAttribute('aria-label', `Розыск: ${stars} из 5`); };
   const set = n => { if (n === stars) return; const up = n > stars; stars = n; show(); if (up) { box.classList.remove('jump'); void box.offsetWidth; box.classList.add('jump'); } };
@@ -64,7 +64,7 @@ window.makeWanted = (T, SUN, scene, { world, town, people, me, see, toast, loot,
     units, crime, calm, get stars() { return stars; }, get known() { return T0.known; }, get heat() { return heat; }, get place() { return place(); }, call,
     get list() { return units.filter(u => u.dog.on).map(u => u.dog); },
     update(dt, cat, camera) { // cat — всё, что псу нужно знать о герое (смотри dog.js)
-      own(); retreat(dt); const active = units.filter(u => u.dog.on); if (cat.ko && !wasKo) calm(); wasKo = cat.ko;
+      own(); retreat(dt); const active = units.filter(u => u.dog.on); if (world.weather && boom !== world.weather.now.boom) { boom = world.weather.now.boom; if (boom) for (const u of active) u.dog.spook(); } if (cat.ko && !wasKo) calm(); wasKo = cat.ko;
       if ((slow -= dt) < 0) {
         slow = .2; const inside = !!world.rooms.here();
         if (stars) { // видит ли игрока хоть один пёс

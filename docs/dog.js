@@ -22,6 +22,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
   const CHILL_TIME = 3;     // сколько секунд пёс замёрзший, если ударил по ледяному щиту
   const CHILL_SLOW = .45;   // во сколько раз медленнее он всё делает (.45 — меньше половины скорости)
   const SEEK_TIME = 7;      // сколько секунд ищет кота, который стал невидимым
+  const SPOOK_TIME = 1;     // на сколько секунд пёс замирает от грома
   const STUN_TIME = .55;    // сколько секунд оглушён после сильного удара
   const DAZE_TIME = 1.5;    // сколько секунд растерян, если ударили из невидимости
   const LIE_TIME = 5;       // сколько лежит, когда проиграла
@@ -32,7 +33,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
   scene.add(body.group);
   const at = { x: home?.[0][0] ?? 0, y: 0, z: home?.[0][1] ?? 0, vx: 0, vz: 0, vy: 0, yaw: 0, turn: 0 };
   let base = 0, hop = 0, on = !town, skip = 0, fell = 0; // base — высота земли под псом, hop — на сколько он подпрыгнул, on — на службе ли он сейчас
-  let state = 'сторожит', t = 0, hp = HEALTH, point = 0, wait = 1, leapWait = 1.5, quiet = 9, circle = 1, done = false, aim = 0, lost = false, brag = 0, chill = 0, seenX = 0, seenZ = 0, goX = 0, goZ = 0, sniff = 0, stun = STUN_TIME, fresh = true; // fresh — кота только что заметили: сначала надо зарычать
+  let state = 'сторожит', t = 0, hp = HEALTH, point = 0, wait = 1, leapWait = 1.5, quiet = 9, circle = 1, done = false, aim = 0, lost = false, brag = 0, chill = 0, seenX = 0, seenZ = 0, goX = 0, goZ = 0, sniff = 0, stun = STUN_TIME, scared = false, fresh = true; // fresh — кота только что заметили: сначала надо зарычать
   const bark = (kind, gap, gain = 1) => window.SOUND.cry(self?.voice || 'dog', kind, { at, id: self?.voice ? undefined : num, gap, gain }), num = window.dogCount = (window.dogCount || 0) + 1; // num — номер пса: у каждого своя высота голоса
   const go = (name) => { if (on && name !== state) { if (name === 'рычит') bark('purr', 5); else if (name === 'лежит') bark('tired', 2); else if (name === 'гонится' && ['сторожит', 'ищет'].includes(state)) bark('hello', 6); else if (name === 'бьёт') bark('power', 3); } state = name; t = 0; done = false; };
   // ударил по щиту: отлетает назад и замерзает
@@ -52,13 +53,14 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
     off() { on = false; body.group.visible = false; },
     leave(path) { this.exit = path; tricks.stop(); go('уходит'); }, // проиграл и убегает по точкам path, а потом исчезает
     get hp() { return hp; }, get full() { return HEALTH; }, get state() { return state; }, get alive() { return on && state !== 'лежит' && state !== 'уходит'; }, get warn() { return state === 'рычит'; }, get seek() { return state === 'ищет'; },
+    spook() { if (self.alive && ['сторожит', 'гонится', 'ищет', 'рычит'].includes(state)) { tricks.stop(); go('оглушена'); stun = SPOOK_TIME; scared = true; bark('hurt', 1); } }, // рядом ударил гром: пёс вздрогнул и на миг замер
     hit(damage, d, strong, sneak) { // sneak — ударили из невидимости
       if (!self.alive) return false;
       hp = max(0, hp - damage); quiet = 0; if (town) town.struck(self, hp === 0);
       body.hurt(sign(d[0] * cos(at.yaw) - d[1] * sin(at.yaw)) || 1); if (hp > 0 && Math.random() < .5) bark('hurt', 1.5);
       const push = strong ? 5 : 1.6; at.vx += d[0] * push; at.vz += d[1] * push;
       if (hp === 0) { chill = 0; go('лежит'); }
-      else if (strong && !town?.tough?.(self) && state !== 'прыгает' && !(state === 'оглушена' && t < stun - STUN_TIME)) { go('оглушена'); stun = sneak ? DAZE_TIME : STUN_TIME; } // третий удар сбивает атаку
+      else if (strong && !town?.tough?.(self) && state !== 'прыгает' && !(state === 'оглушена' && t < stun - STUN_TIME)) { go('оглушена'); scared = false; stun = sneak ? DAZE_TIME : STUN_TIME; } // третий удар сбивает атаку
       return true;
     },
     burn: 0, // сколько на псе огня
@@ -162,7 +164,7 @@ window.makePolice = (T, SUN, scene, { zone, home, solids, town = null, body: rea
       sniff = near(sniff, state === 'ищет' ? 1 : 0, 6, dt); // нюхает: нос у земли, голова ходит туда-сюда
       ball.center.set(at.x, at.y + .7, at.z); frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       const far = camera.position.distanceTo(ball.center), shown = frustum.intersectsSphere(ball);
-      const pose = tricks.update(dt * (town?.rage || 1)) || (sniff > .02 ? { w: sniff, y: -.02, hip: .05, chest: .08, neck: [.55 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], head: [.3 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], wag: .3 } : null); if (pose?.hit) { if (dist < 9) cat.quake?.(); if (state === 'бьёт') town?.slammed?.(at); }
+      const pose = tricks.update(dt * (town?.rage || 1)) || (scared && state === 'оглушена' ? { ...window.DOG_POSES.fear(), w: min(1, t * 9, (stun - t) * 5) } : null) || (sniff > .02 ? { w: sniff, y: -.02, hip: .05, chest: .08, neck: [.55 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], head: [.3 + .05 * sin(t * 9), .3 * sin(t * 2.3), 0], wag: .3 } : null); if (pose?.hit) { if (dist < 9) cat.quake?.(); if (state === 'бьёт') town?.slammed?.(at); }
       body.group.position.set(at.x, at.y, at.z); body.group.rotation.y = at.yaw;
       top.set(at.x + sin(at.yaw) * .3, at.y + 1.62 * BIG, at.z + cos(at.yaw) * .3); chest.set(at.x + sin(at.yaw) * .3, at.y + 1.1 * BIG, at.z + cos(at.yaw) * .3);
       if (state === 'лежит') top.y = at.y + 1;
