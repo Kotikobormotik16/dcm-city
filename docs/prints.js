@@ -21,7 +21,9 @@
         float paw(vec2 p){ p.x = abs(p.x); float d = max(spot(p, vec2(0., -.30), vec2(.40, .30), 0.), spot(p, vec2(.20, -.46), vec2(.21, .20), .3)); // большая подушечка из трёх бугорков
           d = max(d, spot(p, vec2(.20, .44), vec2(.17, .24), -.12)); d = max(d, spot(p, vec2(.53, .10), vec2(.16, .22), -.45)); // и четыре пальца
           if (vK.x > .5) { d = max(d, .8 * spot(p, vec2(.22, .80), vec2(.055, .12), -.1)); d = max(d, .8 * spot(p, vec2(.66, .40), vec2(.055, .12), -.5)); } return d; } // у собак видны когти: прятать их они не умеют
-        float shape(vec2 p){ if (vK.x < 1.5) return paw(p); return (1. - smoothstep(.55, .95, abs(p.x))) * (.8 + .2 * step(.5, fract(p.y * 2.))); } // а это колея
+        float line(vec2 p, vec2 b){ float h = clamp(dot(p, b) / dot(b, b), 0., 1.); return 1. - smoothstep(.05, .14, length(p - b * h)); }
+        float shape(vec2 p){ if (vK.x < 1.5) return paw(p); if (vK.x > 2.5) { p.y += .2; p.x = abs(p.x); return max(line(p, vec2(0., .95)), max(line(p, vec2(.62, .62)), line(p, vec2(0., -.45)))); } // куриная лапка: три пальца вперёд и один назад
+          return (1. - smoothstep(.55, .95, abs(p.x))) * (.8 + .2 * step(.5, fract(p.y * 2.))); } // а это колея
         void main(){ float d = shape(vP); if (d * vA < .01) discard; float light = vK.y > 1.5 ? 0. : clamp((d - shape(vP + vL * .13)) * .9, -.35, .6); // край ямки со стороны солнца в тени
           vec3 tint = vK.y > 1.5 ? vec3(.55, .58, .62) : vK.y > .5 ? vec3(.60, .69, .84) : vec3(.58, .49, .40); float a = clamp(d * .8 + light * .5, 0., 1.) * vA; gl_FragColor = vec4(mix(vec3(1.), tint, a), 1.); }`,
     });
@@ -35,9 +37,9 @@
       for (const a of [P, R, F, K]) { a.addUpdateRange(i * a.itemSize, a.itemSize); a.needsUpdate = true; }
     }
     return window.PRINTS = {
-      step(body, x, z, { dog = false, wet = 0, front = true } = {}) {
+      step(body, x, z, { dog = false, bird = false, wet = 0, front = true } = {}) {
         const k = body.scale.x, at = body.position, yaw = body.rotation.y, s = sin(yaw), c = cos(yaw), X = at.x + (c * x + s * z) * k, Z = at.z + (c * z - s * x) * k; if (hypot(X - eye.x, Z - eye.z) > FAR) return;
-        const on = under(X, Z, at.y, wet); if (!on) return; const size = (dog ? .1 : .084) * k * (front ? 1 : .92); put(X, Z, at.y, yaw + (x > 0 ? .1 : -.1), size, size, dog ? 1 : 0, on, on[3] === 2);
+        const on = under(X, Z, at.y, wet); if (!on) return; const size = (dog ? .1 : bird ? .07 : .084) * k * (front ? 1 : .92); put(X, Z, at.y, yaw + (x > 0 ? .1 : -.1), size, size, dog ? 1 : bird ? 3 : 0, on, on[3] === 2);
       },
       wheel(x, z, y, yaw, long) { const on = under(x, z, y, 0); if (on) put(x, z, y, yaw, .04, long / 2, 2, [on[0], on[1] * .8, on[2], on[3]], false); },
       // rain — дождь или снегопад: следы стираются быстрее

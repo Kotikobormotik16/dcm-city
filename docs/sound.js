@@ -23,12 +23,14 @@
     async start() { // зовёт кнопка «Играть»
       if (ctx) return ctx.resume(); ctx = new AudioContext(); main = mixer(ctx); if (mute) main.gain.value = 0;
       if (!window.MEOW) await window.loadLater('meow.js'); const v = window.makeVoice(ctx, main); await v.ready; voice = v;
-      if (!window.NATURE) await window.loadLater('nature.js'); if (!window.STORM) await window.loadLater('storm.js').catch(() => {}); const a = window.makeAmbience(ctx, main); await a.ready; nature = a;
+      if (!window.NATURE) await window.loadLater('nature.js'); if (!window.STORM) await window.loadLater('storm.js').catch(() => {}); if (!window.FARM) await window.loadLater('farm.js').catch(() => {}); const a = window.makeAmbience(ctx, main); await a.ready; nature = a;
     },
     get nature() { return nature; }, world(dt, state) { if (nature && !held) nature.update(dt, state); }, // природа и шаги: main.js каждый кадр рассказывает, где кот и что делает
     toggle() { mute = !mute; if (main) main.gain.value = mute ? 0 : LOUD; try { localStorage.setItem(KEY, mute ? '1' : '0'); } catch { /* память закрыта */ } return mute; },
     hold(on) { if (on === held) return; held = on; if (ctx) on ? ctx.suspend() : ctx.resume(); }, // пауза: звук замирает вместе с игрой
     // одно «мяу»: kind — hello, jump, hit, hurt, power, tired, purr. id — номер жителя или пса, gap — не чаще, чем раз в столько секунд
+    // звук природы из одного места: чем дальше, тем тише. far — откуда его уже не слышно
+    spot(kind, at, gain = 1, { gap = 0, far = FAR, rate = 1 } = {}) { if (!ok() || !nature) return; const dx = at.x - ear.x, dz = at.z - ear.z, d = Math.hypot(dx, dz, (at.y || 0) - ear.y); if (d > far || gap && soon('spot' + kind, gap)) return; nature.one(kind, gain * (1 - Math.max(0, d - NEAR) / far) ** 2, { rate, side: d < .5 ? 0 : .7 * (dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / d }); },
     cry(who, kind, { at, id, gap = .35, gain = 1 } = {}) { if (!ok() || soon(nameOf(who) + (id ?? '') + (kind === 'hurt' || kind === 'tired' ? '!' : ''), gap)) return; const p = place(at); if (!p) return; log.push([nameOf(who), kind]); voice.cry(voiceFor(who, id), kind, p.gain * gain, p.where); },
     // реплика: late — начать не сразу, а через столько секунд
     say(who, text, at, late = 0) { if (!ok() || !text) return; const p = place(at); if (!p) return; log.push([nameOf(who), 'say', text.slice(0, 24)]); voice.say(voiceFor(who), text, p.gain, p.where, late); },

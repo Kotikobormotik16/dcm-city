@@ -1,7 +1,7 @@
 // Звуки природы: прибой, озеро, ветер, сверчки и птицы, а ещё шаги по траве, снегу, песку, дереву и камню.
 // Записи настоящие, лежат в nature.js. Длинные звуки (море, ветер) играют по кругу, а мы только меняем громкость: ближе к морю — громче.
 window.makeAmbience = (ctx, out) => {
-  const { random, min, max } = Math, FILES = [window.NATURE, window.STORM].filter(Boolean), at = {}, home = {}, tapes = [], clamp = (x, a = 0, b = 1) => min(b, max(a, x)), any = (a, b) => a + random() * (b - a);
+  const { random, min, max } = Math, FILES = [window.NATURE, window.STORM, window.FARM].filter(Boolean), at = {}, home = {}, tapes = [], clamp = (x, a = 0, b = 1) => min(b, max(a, x)), any = (a, b) => a + random() * (b - a);
   /* громкость каждого звука, эти числа можно менять */
   const LEVEL = { sea: .5, lake: .55, wind: .42, cricket: .4, rain: .6, pour: .75 }, THUNDER = 1, STEP = { grass: .34, snow: .42, sand: .34, wood: .2, stone: .13 }, STRIDE = .85; // STRIDE — через сколько метров слышен шаг
   FILES.forEach((f, i) => { for (const k in f.at) { at[k] = f.at[k]; home[k] = i; } }); // home — в каком файле лежит звук

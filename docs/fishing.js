@@ -100,5 +100,5 @@ window.makeFishing = (T, scene, { world, land, floor, bag, purse, toast, onCatch
     P.w = go.w; P.chest += -.14 * back - .12 * go.lean; P.neck = [-.25 * back - .2 * go.lean + .3 * see, .05 * sin(w * .7) + clamp(go.bed || 0, -.8, .8) * see, .04 * sin(w * 9) * go.lean]; P.head = [-.15 * back + .22 * see + .03 * sin(w * 1.1), 0, .05 * sin(w * 11) * go.lean]; P.jaw = .07; P.tail = .15 + .25 * bite; P.side = .5 * sin(w * (1.3 + 3 * bite)); P.pup = .2 + .5 * bite + .4 * pull; P.look = [0, .12 - .3 * see]; return P;
   }
   const hint = () => !go ? '' : go.state === 'bite' ? '<b class="go">Клюёт!</b><kbd>Левая кнопка</kbd>подсечь' : go.state === 'pull' ? '<kbd>Держи левую кнопку</kbd>тянуть. Рыба дёргает — отпусти' : go.state === 'wait' ? 'Жди, пока поплавок нырнёт<kbd>F</kbd>убрать удочку' : '';
-  return { near, start, stop, press, update, pose, hint, build, get on() { return !!go; }, get go() { return go; } };
+  return { build, near, start, stop, press, update, pose, hint, get on() { return !!go; }, get go() { return go; } };
 };
