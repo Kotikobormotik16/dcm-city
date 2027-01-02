@@ -364,9 +364,15 @@ window.makeIsland = (T, SUN, clock) => {
   // подземная лаборатория: стоит за краем острова, поэтому для неё свои стены, пол и свет
   const lab = window.makeLab(T, scene, { K: kit, lamps, LG, sun, hemi }), deep = window.LAB.has;
 
+  const surface = (x, z, y) => {
+    if (deep(x)) return 'stone'; const h = ground(x, z); if (rooms.here() || y > h + .15) return 'wood'; if (inCave(x, z)) return 'stone';
+    const [a, b, c] = mask(x, z), s = slope(x, z); if (a > .4) return 'stone'; if (h > 31 && hypot(...s) < .95) return 'snow'; if (b > .45 || c > .5 || h < 1.5) return 'sand'; return hypot(...s) > .9 ? 'stone' : 'grass';
+  };
   return {
     water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
     scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
+    // по чему идёт кот: от этого зависит звук шагов. И близко ли море (1 — у самой воды, 0 — далеко)
+    surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
     start: [0, ground(0, 129), 129],
     blink() {},
     // игра зовёт это в начале каждого шага: ground должен знать, под сводом кот или на горе

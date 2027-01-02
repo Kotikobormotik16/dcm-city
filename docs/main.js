@@ -972,7 +972,7 @@ window.startGame = (T) => {
     const look = wrap(camYaw + PI - me.yaw);
     const lit = (rayHit([me.x, me.y + .55, me.z], SUN, 30, 0) >= 30 || world.rooms?.sunny(me.x, me.y + .4, me.z, SUN) ? 1 : .22) * (world.dark ? 1 - .75 * world.dark() : 1);
     dash.glow = near(dash.glow, dash.left > 0 ? 1 : 0, dash.left > 0 ? 40 : 9, dt); streaks.visible = dash.glow > .02; streaks.material.uniforms.uA.value = dash.glow;
-    cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
+    hear(dt); cat.detail(clamp(2.3 / camSpan, .55, 1)); // камера отъехала — шерстинок меньше, но они толще
     cat.animate({ pose, burn: burning.power, frost: HEROES[hero].fur ? 0 : iced(), ko: me.ko > 0, dash: dash.left > 0, attack, speed: speed / size * (1 - cling), vy: me.vy, ground: me.ground, turn: me.turn, sun: lit, lookX: pose?.look ? pose.look[0] : started ? (abs(look) < 1.9 ? look * (1 - cling) : 0) : .35, lookY: pose?.look ? pose.look[1] : -camPitch * .6 + .12,
       floor: (x, z) => me.swim || ride ? 0 : ((floorAt(me.x + (c * x + s * z) * size, me.z + (c * z - s * x) * size, me.y + (YARD ? .1 : .4)) - me.y) / size - z * lean - x * over) * (1 - cling) }, dt);
     if (me.ground && speed > 5) { me.step += dt; if (me.step > .13) { me.step = 0; dust(me.x - s * .35, me.y, me.z - c * .35, 1, .3, HEROES[hero].dust); } }
@@ -998,6 +998,14 @@ window.startGame = (T) => {
     window.SOUND.hold(paused || document.hidden); { const E = window.SOUND.ear; E.x = me.x; E.y = me.y; E.z = me.z; E.yaw = camYaw; }
     if (dt > 0 && !dcm.stop && !paused && !bag.open && (!world.lab?.game || world.lab.game.live)) { quest?.open ? sayFrame(dt) : talking ? talkFrame(dt) : frame(dt); if (started) memo?.update(dt); }
     requestAnimationFrame(loop);
+  }
+  // что сейчас вокруг кота — для звуков природы
+  let fellBy = 0;
+  function hear(dt) {
+    if (!world.surface || !window.SOUND.nature) return; const P = world.pond, high = land(me.x, me.z), under = !!world.lab?.inside;
+    window.SOUND.world(dt, { speed: ride ? 0 : hypot(me.vx, me.vz), ground: me.ground, fell: fellBy, swim: me.swim || !!ride, wade: me.wade, sprint: me.sprint, sneak: hide.left > 0, floor: () => world.surface(me.x, me.z, me.y),
+      sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5 });
+    if (!me.ground) fellBy = me.vy; else fellBy = 0;
   }
   const memo = YARD ? null : window.makePlace(me, {
     hero: () => hero, choose, hour: () => world.sky.state.hour, setHour: h => { world.sky.state.hour = h; }, move: putCat, cam: () => camYaw, lab: world.lab,

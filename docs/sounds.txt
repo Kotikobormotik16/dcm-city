@@ -1,4 +1,4 @@
-Звуки зверей в игре DCM city
+Звуки зверей и природы в игре DCM city
 
 Это записи настоящих животных с сайта freesound.org. Лицензия у всех CC0: можно брать и использовать как угодно.
 Спасибо людям (и их кошкам), которые их записали:
@@ -40,3 +40,24 @@
 - Tiny Dog Bark — qubodup, https://freesound.org/s/813120/
 - Dog single howl — Jace, https://freesound.org/s/155322/
 - Mouse Squeaks.wav — shyguy014, https://freesound.org/s/463789/
+
+Звуки природы: море, озеро, ветер, птицы, шаги и плеск. Тоже freesound.org и тоже CC0:
+
+- Ocean Beach (loop) — SomeoneCool15, https://freesound.org/s/418356/
+- Water lapping on lake Pukaki,South Island,New Zealand.mp3 — laughatlantic, https://freesound.org/s/528067/
+- wind_forest_08_strong_l_01.wav — teadrinker, https://freesound.org/s/403051/
+- Forest Birds .wav — NightVoice, https://freesound.org/s/123999/
+- Night_crickets_Loopable.wav — 2887679652, https://freesound.org/s/167304/
+- Seagull single call — steaq, https://freesound.org/s/263786/
+- Footsteps grass.wav — jedg, https://freesound.org/s/505833/
+- Grass_Footsteps.wav — Adielees9, https://freesound.org/s/331167/
+- FOOT_STEPS_SNOW_HEAVY.wav — alexo400, https://freesound.org/s/543385/
+- Footsteps_Mountain_Boots_Snow_Walk_Mono.wav — Nox_Sound, https://freesound.org/s/613849/
+- Footsteps on sand.wav — Daphne_in_Wonderland, https://freesound.org/s/383490/
+- Footsteps on wooden flooring.wav — Rickmk2, https://freesound.org/s/164315/
+- Footsteps on concrete — florianreichelt, https://freesound.org/s/459964/
+- water_splash_10shots.wav — vibe_crc, https://freesound.org/s/50623/
+- Tiny Splash — dslrguide, https://freesound.org/s/321490/
+- The Rustle of a Bush — Montacue, https://freesound.org/s/178615/
+- bushhit.wav — j1987, https://freesound.org/s/106113/
+- Swimming.wav — 13FPanska_Marval_Lukas, https://freesound.org/s/379334/
