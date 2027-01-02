@@ -80,7 +80,7 @@ cell('hatch', (w, h) => { g.fillStyle = '#6e5c49'; g.fillRect(0, 0, w, h); for (
     cell('board', (w, h) => { g.fillStyle = '#5d4a38'; g.fillRect(0, 0, w, h); g.fillStyle = '#93816a'; g.fillRect(14, 14, w - 28, h - 28); for (const [x, y, a, b, c] of [[30, 30, 80, 100, '#d9d4c6'], [130, 40, 90, 70, '#cbbf9f'], [40, 146, 70, 80, '#c9cdd0'], [134, 128, 84, 100, '#ddd8cb']]) { g.fillStyle = c; g.fillRect(x, y, a, b); g.fillStyle = 'rgba(40,40,40,.5)'; paw(x + a / 2, y + b / 2, .55, 'rgba(50,40,32,.7)'); } });
   });
   // вывески: по одной в строке
-  const SIGNS = [['МОЙ ДОМ', '#8a6414'], ['ГОРЫ', '#2f5d46'], ['ФЕРМА', '#2f5d46'], ['ГОРОД', '#2f5d46'], ['ПРИВАЛ', '#6a4d30'], ['ПЕЩЕРА', '#6a4d30'], ['КОСТОЧКА', '#6d4a34'], ['РЫБНЫЙ ПИР', '#3c566b'], ['ПОЛНАЯ МИСКА', '#3d3f45'], ['МЯЧИКИ', '#6a5637'], ['ЛАПА ПОМОЩИ', '#3f6557'], ['СТАЛЬНАЯ ЛАПА', '#6b3f3a'], ['КОГТЕТОЧКИ', '#4f5f3c'], ['МЯГКИЙ БОК', '#44526e'], ['НЮХ-ПОЧТА', '#4a5a4c'], ['ПРИЧАЛ', '#3c566b'], ['СОВЕТ ЛАП', '#4a443c'], ['СКЛАД КОРМА', '#55524a']], rows = SIGNS.length;
+  const SIGNS = [['МОЙ ДОМ', '#8a6414'], ['ГОРЫ', '#2f5d46'], ['ФЕРМА', '#2f5d46'], ['ГОРОД', '#2f5d46'], ['ПРИВАЛ', '#6a4d30'], ['ПЕЩЕРА', '#6a4d30'], ['КОСТОЧКА', '#6d4a34'], ['РЫБНЫЙ ПИР', '#3c566b'], ['ПОЛНАЯ МИСКА', '#3d3f45'], ['МЯЧИКИ', '#6a5637'], ['ЛАПА ПОМОЩИ', '#3f6557'], ['СТАЛЬНАЯ ЛАПА', '#6b3f3a'], ['КОГТЕТОЧКИ', '#4f5f3c'], ['МЯГКИЙ БОК', '#44526e'], ['НЮХ-ПОЧТА', '#4a5a4c'], ['ПРИЧАЛ', '#3c566b'], ['СОВЕТ ЛАП', '#4a443c'], ['СКЛАД КОРМА', '#55524a'], ['ПОВОЗКИ', '#6b5236']], rows = SIGNS.length;
   const signC = canvas(512, rows * 64, (g) => SIGNS.forEach(([s, c], i) => { g.fillStyle = c; g.fillRect(0, i * 64, 512, 64); g.strokeStyle = 'rgba(235,228,212,.5)'; g.lineWidth = 3; g.strokeRect(6, i * 64 + 6, 500, 52); g.fillStyle = '#e8e2d2'; g.font = '700 40px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s, 256, i * 64 + 34); }));
 
   const lam = (o) => new T.MeshLambertMaterial({ vertexColors: true, ...o });
@@ -448,6 +448,18 @@ window.buildTown = (T, K, { PLAZA, CROSS, STREETS, FIELDS, POND, ROADS, CITY_Y, 
     // мостки на пруду
     const D = site(POND.x - POND.r - 2.5, POND.z, 1, 0), y = 1.9; for (let i = 0; i < 18; i++) D.put('wood', box(1.8, .08, .46), i % 3 ? '#80705c' : '#716352', [0, y - .04, i * .5]); D.solid(0, y - .25, 4.25, 1.8, .25, 9); for (const z of [2.4, 8.4]) for (const s of [-1, 1]) D.put('wood', cyl(.09, .1, 4, 8), '#544636', [s * .85, .3, z]); blocked.push([POND.x, POND.z, POND.r + 2]);
   }
+
+  /* остановки мышиных повозок: рядом с дорогой, на ровном месте. cart — где стоит повозка, yaw — куда смотрят мыши */
+  K.places.stops = [['Город', 8, 50], ['Ферма', 150, -62], ['Гора', -44, -16], ['Причал', 9, 204]].map(([name, X, Z]) => {
+    const road = [...ROADS.flatMap(r => r.p.filter((_, i) => i % 3 === 0)), ...Array.from({ length: 30 }, (_, i) => [0, 138 + i * 3])]; let best = null;
+    for (let a = -12; a <= 12; a += 1.5) for (let b = -12; b <= 12; b += 1.5) { const x = X + a, z = Z + b; let to = null, d = 99; for (const p of road) { const l = hypot(p[0] - x, p[1] - z); if (l < d) { d = l; to = p; } } if (d < 6 || d > 11 || coast(x, z) < .05 || blocked.some(q => hypot(q[0] - x, q[1] - z) < q[2] + 3.4)) continue;
+      const dx = to[0] - x, dz = to[1] - z, turn = abs(dx) > abs(dz) ? dx > 0 ? 1 : 3 : dz > 0 ? 0 : 2, f = turn * PI / 2, H = []; for (let u = -2.2; u <= 2.2; u += 1.1) for (let v = -1.6; v <= 4.8; v += 1.1) H.push(ground(x + sin(f) * v + cos(f) * u, z + cos(f) * v - sin(f) * u)); const bump = max(...H) - min(...H), cost = bump * 5 + hypot(a, b) * .12 + d * .1; if (min(...H) > 1 && (!best || cost < best.cost)) best = { x, z, turn, f, cost, bump, to }; }
+    if (!best) return null; const park = ({ to, x, z }, all) => { const d = hypot(x - to[0], z - to[1]), q = all.filter(p => p !== to && hypot(p[0] - to[0], p[1] - to[1]) < 5)[0] || [to[0], to[1] + 1]; return { cart: [to[0] + (x - to[0]) / d * 1.1, to[1] + (z - to[1]) / d * 1.1], yaw: Math.atan2(to[0] - q[0], to[1] - q[1]) }; }, { x, z, turn, f } = best, S = site(x, z, turn); blocked.push([x, z, 3.6]); house(x - 2.2, z - 2.2, x + 2.2, z + 2.2);
+    for (const u of [-1.5, 1.5]) { S.box('wood', '#6a5643', u, -.5, -.9, .14, 2.5, .14, true).box('wood', '#6a5643', u, -.5, .9, .14, 2.85, .14, true); } S.put('wood', box(3.7, .08, 2.7), '#85694a', [0, 2.22, 0], { r: [-.19, 0, 0] }); S.box('wood', '#5d4a38', 0, 2.2, .98, 3.3, .12, .1);
+    S.sign('ПОВОЗКИ', 0, 2.62, 1.1, 2.3, 0, true); S.put('rope', cyl(.42, .42, .8, 16), '#c9a95c', [-.8, .42, -.45], { r: [0, 0, PI / 2] }).solid(-.8, 0, -.45, .8, .82, .8).put('rope', cyl(.36, .36, .7, 16), '#bd9c50', [.15, .36, -.5], { r: [PI / 2, .3, 0] }).solid(.15, 0, -.5, .7, .7, .7); // сено
+    S.box('wood', '#6d5740', .95, 0, -.45, .9, .3, .4, true).box('plain', '#e8c65a', .8, .3, -.45, .22, .13, .2).box('plain', '#e3bd4c', 1.1, .3, -.42, .2, .1, .18); // кормушка с сыром
+    return { name, x, z, turn, bump: best.bump, ...park(best, road) };
+  }).filter(Boolean);
 
   const list = moving.map(m => m.add);
   return Object.assign((dt, time) => { for (const m of moving) m.tick(time); }, { list });

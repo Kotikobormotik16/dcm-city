@@ -54,13 +54,15 @@
 
   /* ================= костёр ================= */
   // r — до какого места он греет: это видно по тёплому свету на полу
-  window.makeCampfire = (T, scene, { x, y = 0, z, r }) => {
+  window.makeCampfire = (T, scene, { x, y = 0, z, r, land }) => { // land(x, z) — высота земли: по ней стелется тёплый свет
     const root = new T.Group(); root.position.set(x, y, z); scene.add(root);
     const picture = draw => { const c = document.createElement('canvas'); c.width = c.height = 256; draw(c.getContext('2d')); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
     const round = stops => picture(g => { const q = g.createRadialGradient(128, 128, 0, 128, 128, 127); for (const [p, c] of stops) q.addColorStop(p, c); g.fillStyle = q; g.fillRect(0, 0, 256, 256); });
     const disc = (map, size, y, order) => { const m = new T.Mesh(new T.CircleGeometry(size, 48), new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false })); m.rotation.x = -PI / 2; m.position.y = y; m.renderOrder = order; root.add(m); return m; };
     disc(round([[0, 'rgba(14,10,8,.95)'], [.55, 'rgba(24,17,12,.85)'], [1, 'rgba(40,28,20,0)']]), .62, .016, 1); // зола
-    const light = disc(round([[0, 'rgba(255,150,40,.75)'], [.35, 'rgba(255,140,40,.42)'], [.86, 'rgba(255,150,60,.16)'], [.93, 'rgba(255,170,80,.2)'], [1, 'rgba(255,170,80,0)']]), r, .062, 2);
+    const light = disc(round([[0, 'rgba(255,150,40,.75)'], [.35, 'rgba(255,140,40,.42)'], [.86, 'rgba(255,150,60,.16)'], [.93, 'rgba(255,170,80,.2)'], [1, 'rgba(255,170,80,0)']]), r, land ? 0 : .02, 2);
+    // свет лежит прямо на земле, со всеми её кочками. Раньше он висел чуть выше, и лапы кота тонули в нём
+    if (land) { const g = new T.PlaneGeometry(r * 2, r * 2, 24, 24), P = g.attributes.position; for (let i = 0; i < P.count; i++) P.setZ(i, land(x + P.getX(i), z - P.getY(i)) - y + .008); light.material.polygonOffset = true; light.material.polygonOffsetFactor = light.material.polygonOffsetUnits = -2; light.geometry.dispose(); light.geometry = g; }
 
     // камни по кругу и поленья шалашиком
     const stone = new T.MeshLambertMaterial({ color: '#6d6a66', flatShading: true }), bark = new T.MeshLambertMaterial({ color: '#4a2f1c' }), cut = new T.MeshLambertMaterial({ color: '#c08a4e' }), rock = new T.DodecahedronGeometry(.1);

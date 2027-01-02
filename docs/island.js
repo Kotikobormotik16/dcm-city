@@ -24,7 +24,7 @@ window.makeIsland = (T, SUN, clock) => {
   const CITY_Y = 2.6, FARM_Y = 3.4;                          // высота города и фермы над морем
   const FIELDS = [[92, -168, 128, -128, 'wheat'], [134, -172, 166, -136, 'cabbage'], [90, -118, 114, -94, 'potato']];
   const STREETS = { x: [-132, -88, -44, 0, 44, 88, 132], z: [62, 100, 138, 176] }; // улицы города
-  // асфальт: [x0, z0, x1, z1]. Улица x = 0 прерывается: там площадь
+  // улицы из кирпича: [x0, z0, x1, z1]. Улица x = 0 прерывается: там площадь
   const ASPHALT = [...STREETS.z.map(z => [-132, z, 132, z]), ...STREETS.x.filter(x => x).map(x => [x, 62, x, 176]), [0, 62, 0, 100], [0, 138, 0, 226]];
   const rect = (x, z, x0, z0, x1, z1, soft) => ss(soft, 0, max(x0 - x, x - x1, z0 - z, z - z1, 0)); // 1 внутри прямоугольника, 0 снаружи
 
@@ -42,6 +42,9 @@ window.makeIsland = (T, SUN, clock) => {
     { w: 2, p: curve(spiral), climb: true },                                                                              // тропа на вершину
   ];
   const TRAIL = ROADS[5].p;
+  // Ближайшая дорога: over — на сколько метров точка вылезла за её край (меньше нуля — ещё на дороге), x и z — середина дороги, yaw — куда она идёт
+  const LANES = [...ASPHALT.map(([a, b, c, d]) => ({ w: 2.2, p: [[a, b], [c, d]] })), ...ROADS.map(R => ({ w: R.w * .55, p: R.p.filter((_, i, l) => i % 2 === 0 || i === l.length - 1) })), { w: 1.3, p: [[160, -78], [172, -80]] }];
+  const lane = (x, z) => { let best = null; for (const { w, p } of LANES) for (let i = 1; i < p.length; i++) { const [a, b] = p[i - 1], dx = p[i][0] - a, dz = p[i][1] - b; if (p.length > 2 && abs(a - x) + abs(b - z) > 24) continue; const k = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz)), X = a + dx * k, Z = b + dz * k, d = hypot(x - X, z - Z), over = d - w; if (!best || over < best.over) best = { over, d, x: X, z: Z, yaw: Math.atan2(dx, dz) }; } return best; };
 
   /* ---------- пещера ---------- */
   // Вход на восточном склоне, там, где тропа проходит во второй раз. Пещера идёт от входа к середине горы, в сторону минус x.
@@ -214,9 +217,11 @@ window.makeIsland = (T, SUN, clock) => {
           float near = 99., second = 99.; vec2 line = vec2(9.);                                                                 // ближайшая улица и вторая по близости
           for (int i = 0; i < ${ASPHALT.length}; i++) { vec2 q = abs(p - uRoad[i].xy) - uRoad[i].zw; float r = max(q.x, q.y); if (r < near) { second = near; near = r; vec2 o = p - uRoad[i].xy; line = uRoad[i].z > uRoad[i].w ? o.yx : o; } else second = min(second, r); }
           float px = fwidth(near) + .001, tar = 1. - smoothstep(3.15 - px, 3.15 + px, near), patchy = smoothstep(.3, .75, m.a * .5 + m.g * .5);
-          vec3 road = vec3(.064, .065, .068) * (.72 + .56 * texture2D(uDet, p * .9).a) * mix(1.08, .92, patchy); // ровный асфальт с мелким зерном
-          float worn = .62 + .3 * d.a, dash = (1. - smoothstep(.06, .09, abs(line.x))) * step(.45, fract(line.y / 3.4)) * step(5.6, second), zebra = step(.5, fract(line.x / .95)) * step(3.6, second) * step(second, 5.2) * step(abs(line.x), 2.85);
-          road = mix(road, vec3(.42, .41, .38), max(dash, zebra) * worn); c = mix(c, road, tar * pave);
+          // кирпичная мостовая: поперёк улицы — ряды кирпичей со сдвигом, на перекрёстке они лежат наискосок, по краям — полоса вдоль
+          bool edge = near > 2.55 && near < 3.15, turn = second < 3.15; vec2 b = turn ? mat2(.7071, .7071, -.7071, .7071) * p : edge ? vec2(line.y, abs(line.x)) : line; b /= vec2(.44, .22); float row = floor(b.y); b.x += .5 * mod(row, 2.); vec2 id = vec2(floor(b.x), row), q = abs(fract(b) - .5), aw = fwidth(b) + .001; float far_ = smoothstep(.25, .9, max(aw.x, aw.y)), gap = max(smoothstep(.455 - aw.x, .485 + aw.x, q.x), smoothstep(.41 - aw.y, .47 + aw.y, q.y)), r1 = h2(id + 3.), r2 = h2(id * 1.7 + 11.);
+          vec3 brick = mix(mix(vec3(.235, .098, .062), vec3(.335, .165, .098), r1), vec3(.20, .135, .115), step(.82, r2)) * (.78 + .4 * r2) * (.72 + .5 * texture2D(uDet, p * .9).a); if (edge && !turn) brick *= .72;
+          vec3 road = mix(mix(brick, vec3(.115, .10, .085) * (.7 + .5 * d.g), gap * .85), vec3(.225, .115, .078) * (.72 + .5 * d.a), far_ * .9) * mix(1.1, .88, patchy);
+          c = mix(c, road, tar * pave);
           c = mix(c, vec3(.36, .355, .34) * (.7 + .4 * d.g), smoothstep(.17, .13, abs(near - 3.3)) * pave); c *= 1. - .45 * smoothstep(.1, .0, abs(near - 3.1)) * pave; // бордюр и тень от него
         }
         c = mix(c, vec3(.19, .175, .16) * (.4 + .9 * d.g) * uCave, cave);                                                         // пол пещеры
@@ -351,7 +356,7 @@ window.makeIsland = (T, SUN, clock) => {
     for (let j = 0; j < N2; j++) for (let i = 0; i < N2; i++) {
       const x = -HALF + (i + .5) * SIZE / N2, z = -HALF + (j + .5) * SIZE / N2, y = ground(x, z), w = mask(x, z), l = .82 + clamp((ground(x + 1.5, z) - ground(x - 1.5, z)) * -.12 + .18, -.2, .4);
       let c = y < 0 ? [mix(38, 84, clamp(1 + y / 5)), mix(76, 122, clamp(1 + y / 5)), mix(98, 134, clamp(1 + y / 5))] : y < 1.5 ? [190, 174, 138] : y > 33 ? [222, 228, 234] : y > 20 ? [128, 124, 116] : [104, 120, 76];
-      if (w[2] > .5) c = [150, 126, 74]; if (w[1] > .4) c = [170, 148, 116]; if (w[0] > .4 && w[2] < .4) c = [92, 92, 94];
+      if (w[2] > .5) c = [150, 126, 74]; if (w[1] > .4) c = [170, 148, 116]; if (w[0] > .4 && w[2] < .4) c = [158, 92, 68];
       const q = (j * N2 + i) * 4, k = y < 0 ? 1 : l; im.data.set([c[0] * k, c[1] * k, c[2] * k, 255], q);
     }
     g.putImageData(im, 0, 0);
@@ -380,7 +385,7 @@ window.makeIsland = (T, SUN, clock) => {
   };
   return {
     water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
-    scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
+    lane, scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
     // по чему идёт кот: от этого зависит звук шагов. И близко ли море (1 — у самой воды, 0 — далеко)
     weather, eye: EYE, surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
     start: [0, ground(0, 129), 129],
