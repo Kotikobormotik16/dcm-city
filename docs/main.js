@@ -960,7 +960,7 @@ window.startGame = (T) => {
   const trade = window.makeTrade({ bag, purse, happy: q => sellers.nod(q), mail: () => mail, squad: story.has });
   const mail = world.rooms ? window.makeMail(T, scene, { world, bag, purse, sellers }) : null, atlas = window.makeAtlas(world);
   if (world.surface) window.makePrints(T, scene, { ground: land, slope: world.slope, surface: world.surface, SUN });
-  carts = world.rooms && world.kit.places.stops ? window.makeCarts(T, scene, { world, land, floor: floorAt, close, purse, toast, dust, mob: () => mob }) : null;
+  carts = world.rooms && world.kit.places.stops ? window.makeCarts(T, scene, { world, land, floor: floorAt, close, purse, toast, dust, onRam: (foe, damage, d, v) => { if (foe.hit(damage, d, true)) targetBar.number(damage, foe.chest, camera, v > 7); hits.fly([foe.at.x, foe.at.y + .5, foe.at.z], [-d[0], .4, -d[1]], 'fur', null, true); shake = 1.5; }, mob: () => mob }) : null;
   fishing = world.rooms && world.pond ? window.makeFishing(T, scene, { world, land, floor: floorAt, bag, purse, toast, onCatch: () => { deeds.sum.fish++; } }) : null;
   const hens = world.rooms ? window.makeHens(T, scene, { world, land, close, me }) : null, pondfish = fishing ? window.makePondFish(T, scene, { world, land, me, build: fishing.build }) : null;
   /* ---------- квесты: Пурга в пещере, Алекс в закоулке и Коготь на корабле ---------- */

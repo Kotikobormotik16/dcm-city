@@ -33,12 +33,13 @@ window.makeIsland = (T, SUN, clock) => {
   const curve = (pts, step = .8) => { const c = new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 0, z)), false, 'centripetal'); return c.getSpacedPoints(Math.ceil(c.getLength() / step)).map(p => [p.x, p.z]); };
   const TURN = 3 * PI, START_A = 1.1;                        // тропа делает вокруг горы полтора оборота
   const spiral = Array.from({ length: 90 }, (_, i) => { const k = i / 89, a = START_A + k * TURN, r = mix(120, 3, pow(k, .92)); return [PEAK.x + cos(a) * r, PEAK.z + sin(a) * r]; });
+  const FORK = spiral.reduce((b, p) => abs(p[0] + 133) < abs(b[0] + 133) && p[1] > PEAK.z + 90 ? p : b); // где дорога с берега выходит на тропу
   const ROADS = [
     { w: 2.8, p: curve([[0, 62], [3, 44], [-4, 20], [0, 0]]) },                                                           // город — перекрёсток
     { w: 2.8, p: curve([[0, 0], [30, -16], [68, -26], [104, -54], [140, -70], [160, -78]]) },                              // перекрёсток — ферма
     { w: 2.8, p: curve([[0, 0], [-22, -8], [-50, -10], spiral[0]]) },                                                      // перекрёсток — горы
     { w: 2.3, p: curve([[132, 64], [160, 40], [196, 10], [206, -30], [190, -60], [172, -80]]) },                           // город — ферма вдоль берега
-    { w: 2.3, p: curve([[-132, 64], [-160, 44], [-180, 18], [-160, 0], [-120, -6], spiral[0]]) },                          // город — горы вдоль берега
+    { w: 2.3, p: curve([[-132, 64], [-160, 44], [-178, 22], [-166, 6], [-147, 2], FORK]) },                                 // город — горы вдоль берега. К тропе подходит сбоку, как перекрёсток
     { w: 2, p: curve(spiral), climb: true },                                                                              // тропа на вершину
   ];
   const TRAIL = ROADS[5].p;
@@ -63,7 +64,7 @@ window.makeIsland = (T, SUN, clock) => {
 
   /* ---------- высота земли ---------- */
   // в каждой точке сетки помним, далеко ли дорога и на какой она высоте
-  const NV = CELLS + 1, H = new Float32Array(NV * NV), roadD = new Float32Array(NV * NV).fill(99), roadH = new Float32Array(NV * NV);
+  const NV = CELLS + 1, H = new Float32Array(NV * NV), roadD = new Float32Array(NV * NV).fill(99), roadH = new Float32Array(NV * NV), roadW = new Float32Array(NV * NV);
   function coast(x, z) { // больше нуля — суша, меньше — море
     const a = 1 - hypot(x / 292, (z - 22) / 235), b = (1 - hypot(x - PEAK.x, z - PEAK.z) / 172) * .6, c = (1 - hypot((x - 160) / 135, (z + 115) / 118)) * .55, k = .06;
     const h1 = clamp(.5 + .5 * (a - b) / k), m = mix(b, a, h1) + k * h1 * (1 - h1), h2 = clamp(.5 + .5 * (m - c) / k);
@@ -88,13 +89,15 @@ window.makeIsland = (T, SUN, clock) => {
   for (const R of ROADS) {
     // высота дороги — сглаженная высота земли под ней, чтобы не было ям и кочек
     let h = R.p.map(([x, z]) => R.climb ? climb(hypot(x - PEAK.x, z - PEAK.z)) + 2.4 : max(2, wild(x, z)));
-    if (hypot(R.p.at(-1)[0] - spiral[0][0], R.p.at(-1)[1] - spiral[0][1]) < 1) h[h.length - 1] = climb(120) + 2.4; // дороги к горе приходят на высоту, с которой начинается тропа
+    { const [x, z] = R.p.at(-1); if ([spiral[0], FORK].some(p => hypot(x - p[0], z - p[1]) < 1)) h[h.length - 1] = climb(hypot(x - PEAK.x, z - PEAK.z)) + 2.4; } // дороги к горе приходят на ту же высоту, что у тропы
     for (let k = 0; k < (R.climb ? 60 : 420); k++) h = h.map((v, i) => i && i < h.length - 1 ? (h[i - 1] + v * 2 + h[i + 1]) / 4 : v);
-    R.h = h;
+    R.h = h; const near = new Map(); // near: для каждой точки сетки — как далеко эта дорога и какая там высота
     R.p.forEach(([x, z], n) => {
       const far = R.w + 7, a = floor((x - far + HALF) / CELL), b = floor((x + far + HALF) / CELL), c = floor((z - far + HALF) / CELL), d = floor((z + far + HALF) / CELL);
-      for (let j = max(0, c); j <= min(CELLS, d); j++) for (let i = max(0, a); i <= min(CELLS, b); i++) { const q = j * NV + i, l = hypot(at(i) - x, at(j) - z) - R.w; if (l < roadD[q]) { roadD[q] = l; roadH[q] = h[n]; } }
+      for (let j = max(0, c); j <= min(CELLS, d); j++) for (let i = max(0, a); i <= min(CELLS, b); i++) { const q = j * NV + i, l = hypot(at(i) - x, at(j) - z) - R.w; if (l < 7 && !(near.get(q)?.[0] <= l)) near.set(q, [l, h[n]]); }
     });
+    // где встречаются две дороги, высота плавно переходит от одной к другой: чем ближе дорога, тем она важнее
+    for (const [q, [l, y]] of near) { const k = pow(7 - l, 4); roadH[q] = (roadH[q] * roadW[q] + y * k) / (roadW[q] + k); roadW[q] += k; roadD[q] = min(roadD[q], l); }
   }
   for (let q = 0; q < H.length; q++) if (roadD[q] < 7) H[q] = mix(roadH[q], H[q], ss(.6, 6.5, roadD[q]));
   // площадки: земля вокруг точки становится ровной
@@ -385,7 +388,7 @@ window.makeIsland = (T, SUN, clock) => {
   };
   return {
     water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
-    lane, scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
+    lane, paths: ROADS, scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
     // по чему идёт кот: от этого зависит звук шагов. И близко ли море (1 — у самой воды, 0 — далеко)
     weather, eye: EYE, surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
     start: [0, ground(0, 129), 129],

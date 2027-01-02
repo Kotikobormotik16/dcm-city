@@ -12,8 +12,8 @@ window.RARE = {
 
 /* ---------- сам рюкзак ---------- */
 // разделы: в каждом свои 24 клетки. В какой раздел попадёт вещь, написано у неё в goods.js (sec)
-const SECTIONS = [['food', 'Еда и лечение'], ['weapon', 'Оружие'], ['home', 'Для дома'], ['quest', 'Сюжет']];
-const EMPTY = { food: 'Здесь пока пусто. Еду продают в «Рыбном пире» и «Косточке», а аптечки — в «Лапе помощи».', weapon: 'Здесь пока пусто. Перчатки на когти продаёт кузнец в «Стальной лапе».', home: 'Здесь пока пусто. Мебель и мячи продают в «Мягком боку», «Когтеточках» и «Мячиках».', quest: 'Здесь будут лежать важные предметы из квестов. Их нельзя потерять или выбросить.' };
+const SECTIONS = [['food', 'Еда и лечение'], ['weapon', 'Оружие и инструменты'], ['home', 'Для дома'], ['quest', 'Сюжет']];
+const EMPTY = { food: 'Здесь пока пусто. Еду продают в «Рыбном пире» и «Косточке», а аптечки — в «Лапе помощи».', weapon: 'Здесь пока пусто. Перчатки на когти продаёт кузнец в «Стальной лапе», а удочку — Килька в «Рыбном пире».', home: 'Здесь пока пусто. Мебель и мячи продают в «Мягком боку», «Когтеточках» и «Мячиках».', quest: 'Здесь будут лежать важные предметы из квестов. Их нельзя потерять или выбросить.' };
 // me — герой (на него действуют вещи), hour — который час в игре, onUse — вещь использовали, onWear — кто-то надел или снял перчатки, trial — пробный рюкзак: не запоминаем
 window.makeBag = ({ me, hour, onUse, onWear, onPlace, trial = false }) => { // onWear(кот, перчатки), onPlace(вещь) — поставить дома: ответит, что мешает
   const SLOTS = 24, KEY = 'dcm-bag', { ITEMS, RARE } = window, root = document.querySelector('#bag'), $ = q => root.querySelector(q), secOf = kind => ITEMS[kind].sec || 'food';
@@ -28,7 +28,7 @@ window.makeBag = ({ me, hour, onUse, onWear, onPlace, trial = false }) => { // o
     const a = secs[secOf(kind)], max = ITEMS[kind].stack; for (const q of a) if (q?.kind === kind && n) { const k = Math.min(n, max - q.n); q.n += k; n -= k; } for (let i = 0; i < SLOTS && n; i++) if (!a[i]) { const k = Math.min(n, max); a[i] = { kind, n: k }; n -= k; } return n;
   }
   if (!trial) try { // вспоминаем, что лежало. В старом рюкзаке разделов не было (s.slots): раскладываем его вещи по местам
-    const s = JSON.parse(SAVE.getItem(KEY)); if (s) { rare = s.rare || {}; recipes = [...new Set([...recipes, ...(s.recipes || [])])]; for (const k in secs) s.secs?.[k]?.forEach((q, i) => { if (q && ITEMS[q.kind] && i < SLOTS) secs[k][i] = q; }); s.slots?.forEach(q => { if (q && ITEMS[q.kind]) put(q.kind, q.n); }); if (s.worn && typeof s.worn === 'object') worn = s.worn; }
+    const s = JSON.parse(SAVE.getItem(KEY)); if (s) { rare = s.rare || {}; recipes = [...new Set([...recipes, ...(s.recipes || [])])]; for (const k in secs) s.secs?.[k]?.forEach((q, i) => { if (q && ITEMS[q.kind] && i < SLOTS && secOf(q.kind) === k) secs[k][i] = q; }); for (const k in secs) s.secs?.[k]?.forEach(q => { if (q && ITEMS[q.kind] && secOf(q.kind) !== k) put(q.kind, q.n); }); /* вещь переехала в другой раздел (как удочка) — перекладываем */ s.slots?.forEach(q => { if (q && ITEMS[q.kind]) put(q.kind, q.n); }); if (s.worn && typeof s.worn === 'object') worn = s.worn; }
   } catch {}
   const count = kind => secs[secOf(kind)].reduce((s, q) => s + (q?.kind === kind ? q.n : 0), 0);
   for (const c in worn) if (!ITEMS[worn[c]] || !count(worn[c])) delete worn[c];
