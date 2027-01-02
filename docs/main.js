@@ -954,7 +954,7 @@ window.startGame = (T) => {
   }
   if (quest) quest.close = () => { const won = quest.over, q = quest.now, H = HEROES[q.hero]; quest.hide(); for (const el of document.querySelectorAll('.away')) el.classList.remove('away'); if (won) { H.cat.group.visible = cat === H.cat; dust(q.HIM.x, me.y + .3, q.HIM.z, 14, 1, H.dust); } resume(); };
   function sayFrame(dt) { // пока идёт разговор, игра стоит, но огонь горит, а коты дышат
-    time += dt; world.sky.state.rush = 0; world.sky.tick(dt, time, renderer, camera.position); world.update?.(dt, time, me.x, me.y, me.z); fire.update(dt, time); cat.group.position.set(me.x, me.y, me.z); cat.group.rotation.set(0, me.yaw, 0, 'YXZ'); spot.visible = false;
+    time += dt; world.sky.state.rush = 0; world.sky.tick(dt, time, renderer, camera.position); world.eye?.copy(camera.position); world.update?.(dt, time, me.x, me.y, me.z); fire.update(dt, time); cat.group.position.set(me.x, me.y, me.z); cat.group.rotation.set(0, me.yaw, 0, 'YXZ'); spot.visible = false;
     cat.detail(1); cat.animate({ pose: { ...window.CAT_POSES.sit(), w: 1 }, speed: 0, vy: 0, ground: true, turn: 0, sun: .4, floor: () => 0, lookX: 0, lookY: .05 }, dt); quest.update(dt, me); quest.view(camera); crew?.update(dt, me, camera, true); renderer.render(scene, camera);
   }
   function frame(dt) {
@@ -962,7 +962,7 @@ window.startGame = (T) => {
     sayHello(dt); moveAttack(dt); moveEffects(dt); burnFoes(dt, time); strikes.update(dt, time); target.update(dt, me, camera); health(dt); moveCamera(dt);
     cat.group.visible = !inCat; const prey = { x: me.x, y: me.y, z: me.z, ko: me.ko > 0, hidden: hide.left > 0, hurt, quake: () => { shake = max(shake, .9); }, circles: circles() }; me.hidden = prey.hidden;
     dog.update(dt, prey, camera); if (people) { wanted.update(dt, prey, camera); people.update(dt, camera); } quest?.battle(dt, prey, camera); world.lab?.battle(dt, prey, camera); gather();
-    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveWet(dt) || moveCling(dt) || moveIdle(dt);
+    blink(time += dt); if (world.sky) { world.sky.state.rush = keys.KeyN && playing ? DAY_RUSH : 1; world.sky.tick(dt, time, renderer, camera.position); world.eye?.copy(camera.position); } world.update?.(dt, time, me.x, me.y, me.z); moveMap(dt); heal.update(dt, time); climate(dt, time); moveShield(dt, time); moveMouse(dt, time); moveHide(dt, time); const pose = moveWet(dt) || moveCling(dt) || moveIdle(dt);
     const speed = hypot(me.vx, me.vz), s = sin(me.yaw), c = cos(me.yaw);
     const size = HEROES[hero].size;
     // на склоне кот наклоняется: сравниваем высоту земли под носом и под хвостом
@@ -1004,7 +1004,7 @@ window.startGame = (T) => {
   function hear(dt) {
     if (!world.surface || !window.SOUND.nature) return; const P = world.pond, high = land(me.x, me.z), under = !!world.lab?.inside;
     window.SOUND.world(dt, { speed: ride ? 0 : hypot(me.vx, me.vz), ground: me.ground, fell: fellBy, swim: me.swim || !!ride, wade: me.wade, sprint: me.sprint, sneak: hide.left > 0, floor: () => world.surface(me.x, me.z, me.y),
-      sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5 });
+      sea: world.seaside(me.x, me.z), lake: clamp(1.25 - max(0, hypot(me.x - P.x, me.z - P.z) - P.r) / 16, 0, 1), high: me.y, night: world.sky.state.night, snow: !under && high > 31, indoor: world.indoor(), under: under || world.dark() > .5, rain: world.weather.now.rain, thunder: world.weather.thunder });
     if (!me.ground) fellBy = me.vy; else fellBy = 0;
   }
   const memo = YARD ? null : window.makePlace(me, {

@@ -183,14 +183,15 @@ window.makeIsland = (T, SUN, clock) => {
   })();
 
   /* ---------- земля ---------- */
-  const landU = { uMask: { value: maskTex }, uDet: { value: detail }, uCave: { value: .3 }, uRoad: { value: ASPHALT.map(q => new T.Vector4((q[0] + q[2]) / 2, (q[1] + q[3]) / 2, (q[2] - q[0]) / 2, (q[3] - q[1]) / 2)) } };
+  const weather = window.makeWeather(T, scene, { sky, ground, BOXES, SIZE, HALF });
+  const landU = { ...weather.uniforms, uMask: { value: maskTex }, uDet: { value: detail }, uCave: { value: .3 }, uRoad: { value: ASPHALT.map(q => new T.Vector4((q[0] + q[2]) / 2, (q[1] + q[3]) / 2, (q[2] - q[0]) / 2, (q[3] - q[1]) / 2)) } };
   // Краску земли считает видеокарта для каждой точки экрана: по высоте, крутизне и по карте дорог
   const landMat = lid => {
     const mat = new T.MeshLambertMaterial(); mat.name = 'land'; mat.customProgramCacheKey = () => 'land' + lid;
     mat.onBeforeCompile = o => {
       Object.assign(o.uniforms, landU);
       o.vertexShader = 'varying vec3 vW; varying vec3 vGN;\n' + o.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vW = position; vGN = normal;');
-      o.fragmentShader = `varying vec3 vW; varying vec3 vGN; uniform sampler2D uMask, uDet; uniform float uCave; uniform vec4 uRoad[${ASPHALT.length}];\n` + o.fragmentShader.replace('#include <color_fragment>', `
+      o.fragmentShader = `varying vec3 vW; varying vec3 vGN; float gWet = 0., gPool = 0.; uniform sampler2D uMask, uDet; uniform vec3 uShine; uniform float uCave, uWet, uRain, uTime; float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); } uniform vec4 uRoad[${ASPHALT.length}];\n` + o.fragmentShader.replace('#include <color_fragment>', `
         vec2 p = vW.xz; vec3 w = ${lid ? 'vec3(0.)' : `texture2D(uMask, p / ${SIZE.toFixed(1)} + .5).rgb`};
         vec4 d = texture2D(uDet, p * .33), e = texture2D(uDet, p * .041 + .3), f = texture2D(uDet, p * .009), m = texture2D(uDet, p * .013 + .7, 3.5);
         float up = normalize(vGN).y, big = clamp((m.r - .46) * 2.2 + (m.g - .45) * 1.6 + .42, 0., 1.) + (e.a - .5) * .3, y = vW.y;
@@ -220,7 +221,12 @@ window.makeIsland = (T, SUN, clock) => {
         }
         c = mix(c, vec3(.19, .175, .16) * (.4 + .9 * d.g) * uCave, cave);                                                         // пол пещеры
         c *= mix(.45, 1., smoothstep(-.1, .22, y));                                                                             // мокрый песок темнее
-        diffuseColor.rgb = c;`);
+        // дождь: земля темнеет, а в ямках и на дороге собираются лужи
+        gWet = ${lid ? '0.' : 'uWet * (1. - snow) * (1. - cave)'}; if (gWet > .01) { float flat_ = smoothstep(.985, .998, up), hole = n2(p * .33 + 40.) * .68 + n2(p * .95 + 9.) * .24 + n2(p * 3.1) * .08; gPool = smoothstep(.97 - .29 * gWet, 1.0 - .29 * gWet, hole + .04 * pave + .05 * dirt) * flat_ * smoothstep(1.2, 2., y) * (1. - soil); c *= mix(1., .62, gWet * max(.55, pave)); c = mix(c, c * .5, gPool); }
+        diffuseColor.rgb = c;`).replace('#include <opaque_fragment>', `
+        if (gWet > .01) { vec3 V = normalize(cameraPosition - vW); vec2 q = vW.xz * 4.5, ce = floor(q), fr = fract(q) - .5; float h = fract(sin(dot(ce, vec2(12.99, 78.23))) * 43758.5), a = fract(uTime * 1.3 + h), r = length(fr + (vec2(h, fract(h * 17.)) - .5) * .4), ring = sin((r - a * .5) * 34.) * smoothstep(.09, 0., abs(r - a * .5)) * (1. - a) * uRain;
+          float look = pow(1. - max(V.y, 0.), 3.); outgoingLight = mix(outgoingLight, uShine * (.85 + ring * .5), gPool * (.22 + .68 * look) + gWet * (1. - gPool) * look * .22); }
+        #include <opaque_fragment>`);
     };
     return mat;
   };
@@ -353,6 +359,7 @@ window.makeIsland = (T, SUN, clock) => {
   // как называется место, где стоит кот
   let high = 0; const place = (x, z, y = high) => rooms.here() ? rooms.here().name : ship.place(x, z, y) || (ALLEY.has(x, z) ? 'Тёмный закоулок' : dark > .5 ? 'Пещера' : camps.some(c => hypot(c.x - x, c.z - z) < 8 && c.kind !== 'top') ? 'Привал' : hypot(x - POND.x, z - POND.z) < POND.r + 5 ? 'Озеро на ферме' : ground(x, z) < 1.4 && !cityAt(x, z) ? 'Берег океана' : hypot(x - PEAK.x, z - PEAK.z) < 9 ? 'Вершина горы' : ground(x, z) > 14 ? 'Горы' : farmAt(x, z) > .3 || hypot(x - POND.x, z - POND.z) < 24 ? 'Ферма' : abs(x - PLAZA.x) < 38 && abs(z - PLAZA.z) < 14 ? 'Главная площадь' : cityAt(x, z) > .3 ? 'Город' : hypot(x, z) < 12 ? 'Перекрёсток' : 'Дорога и луга');
   // мороз: начинается там, где лежит снег, и к вершине крепчает. В пещере ветра нет, поэтому там не мёрзнут
+  const EYE = new T.Vector3(); // где камера: её каждый кадр сообщает main.js
   const chill = (x, y, z) => rooms.here() || y < 30 || y - ground(x, z) > 12 || (below && x < CAVE.x - 1 && onLid(x, z)) ? 0 : ss(30, 36, y) * mix(.2, .36, ss(40, 95, y));
   let dark = 0, storm = 0; const lamps = window.makeLamps(T, scene); lamps.street(kit.lights);
   const rooms = window.makeRooms(T, scene, kit, { lamps, add: list => { for (const b of list) spots(b, c => c.push(b)); }, remove: list => { for (const b of list) spots(b, c => { const i = c.indexOf(b); if (i >= 0) c.splice(i, 1); }); } }); for (const l of [...alley.lamps, ...ship.lamps]) lamps.add(l); let indoor = 0, gloom = 0; const WARM = new T.Color(.8, .66, .5);
@@ -366,13 +373,13 @@ window.makeIsland = (T, SUN, clock) => {
 
   const surface = (x, z, y) => {
     if (deep(x)) return 'stone'; const h = ground(x, z); if (rooms.here() || y > h + .15) return 'wood'; if (inCave(x, z)) return 'stone';
-    const [a, b, c] = mask(x, z), s = slope(x, z); if (a > .4) return 'stone'; if (h > 31 && hypot(...s) < .95) return 'snow'; if (b > .45 || c > .5 || h < 1.5) return 'sand'; return hypot(...s) > .9 ? 'stone' : 'grass';
+    const [a, b, c] = mask(x, z), s = slope(x, z); if (a > .4) return 'stone'; if (h > 31 && hypot(...s) < 1.3) return 'snow'; if (b > .45 || c > .5 || h < 1.5) return 'sand'; return hypot(...s) > .9 ? 'stone' : 'grass';
   };
   return {
     water: (x, z, y) => deep(x) ? -99 : water(x, z, y), drops, wave, surf, log, pond: POND, fount, balls, kit, ship, lab, drawChart, streets: STREETS,
     scene, BOXES, sun, bakeSky, ground: (x, z) => deep(x) ? window.LAB.y : ground(x, z), slope: (x, z) => deep(x) ? [0, 0] : slope(x, z), hold: (x, z) => deep(x) ? 1 : hold(x, z), onPath: (x, z) => deep(x) || onPath(x, z), close: (x, z) => deep(x) ? lab.close(x, z) : close(x, z), along: (a, b, c, d) => deep(a) ? lab.along(a, b, c, d) : along(a, b, c, d), chart, place: (x, z, y) => deep(x) ? lab.place(x, z) : place(x, z, y), SIZE, far: 1100, roads: ROADS.map(R => R.p), houses: kit.roofs, doors: kit.doors, camps, chill: (x, y, z) => deep(x) ? lab.chill(x, z) : chill(x, y, z), keep, ceiling, cave: { ...CAVE, inside }, dark: () => lab.inside ? 1 : dark, sky, lamps, rooms, indoor: () => indoor,
     // по чему идёт кот: от этого зависит звук шагов. И близко ли море (1 — у самой воды, 0 — далеко)
-    surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
+    weather, eye: EYE, surface, seaside: (x, z) => deep(x) ? 0 : clamp(1 - (coast(x, z) - .03) * 4.2, 0, 1),
     start: [0, ground(0, 129), 129],
     blink() {},
     // игра зовёт это в начале каждого шага: ground должен знать, под сводом кот или на горе
@@ -380,12 +387,13 @@ window.makeIsland = (T, SUN, clock) => {
     update(dt, time, x, y, z) {
       if (lab.update(dt, time, { x, y, z })) { lamps.update(dt, time, { x, y, z }); return; } // кот под землёй: остров отдыхает
       seaU.uT.value = grassU.uT.value = time; grassU.uC.value.set(x, y, z); life(dt, time); fount.update(dt, time, x, z); drops.update(dt); surf.near(x, z); wave.update(dt); log.update(dt); camp.wave(time); kit.update(x, z); plants.update(x, z); landDetail(x, z);
+      weather.update(dt, x, y, z, (1 - dark) * (rooms.here() ? 0 : 1), EYE);
       rooms.update(dt, time, { x, y, z }); indoor += ((rooms.here() ? 1 : 0) - indoor) * min(1, dt * 6); if (indoor > .01) { LG.sky.value.lerp(WARM, .6 * indoor); hemi.color.lerp(WARM, .6 * indoor); hemi.groundColor.lerp(WARM, .35 * indoor); } // в доме свет тёплый
       const u = CAVE.x - x, deep = below && u > 0 && u < 42 && onLid(x, z) && inside(x, z) < .5 ? ss(0, 9, u) : 0; dark += (deep - dark) * min(1, dt * 2.5);
       hemi.intensity = mix(sky.state.hemi, .6, dark); scene.environmentIntensity *= 1 - .8 * dark; sun.intensity *= 1 - .95 * dark; /* в глубину пещеры солнце не попадает */
       high = y; gloom += ((rooms.here() ? 0 : max(alley.gloom(x, y, z), ship.gloom(x, y, z))) - gloom) * min(1, dt * 3); alley.update(dt, x, z); ship.update(dt, time, x, y, z); if (gloom > .01) { const k = 1 - .5 * gloom; hemi.intensity *= k; scene.environmentIntensity *= k; sun.intensity *= 1 - .72 * gloom; LG.sky.value.multiplyScalar(k); LG.sun.value.multiplyScalar(1 - .72 * gloom); } // между домами мрачно даже днём
       lamps.update(dt, time, { x, y, z }); landU.uCave.value = mix(.3, 1.7, dark); cave.uK.value = mix(.55, 1.5, dark);
-      storm += (min(1, chill(x, y, z) * 2.6) - storm) * min(1, dt); scene.fog.near = mix(FOG[0], 30, storm); scene.fog.far = mix(FOG[1], 330, storm); seaU.uFar.value.set(scene.fog.near, scene.fog.far); // в метель видно хуже
+      storm += (min(1, chill(x, y, z) * 2.6) - storm) * min(1, dt); const mist = weather.now.fog * (1 - indoor); scene.fog.near = mix(mix(FOG[0], 30, storm), 4, mist); scene.fog.far = mix(mix(FOG[1], 330, storm), 95, Math.sqrt(mist) * mist + (mist - Math.sqrt(mist) * mist) * .6); seaU.uFar.value.set(scene.fog.near, scene.fog.far); // в метель видно хуже
     },
   };
 };

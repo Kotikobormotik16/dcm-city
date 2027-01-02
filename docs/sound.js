@@ -23,7 +23,7 @@
     async start() { // зовёт кнопка «Играть»
       if (ctx) return ctx.resume(); ctx = new AudioContext(); main = mixer(ctx); if (mute) main.gain.value = 0;
       if (!window.MEOW) await window.loadLater('meow.js'); const v = window.makeVoice(ctx, main); await v.ready; voice = v;
-      if (!window.NATURE) await window.loadLater('nature.js'); const a = window.makeAmbience(ctx, main); await a.ready; nature = a;
+      if (!window.NATURE) await window.loadLater('nature.js'); if (!window.STORM) await window.loadLater('storm.js').catch(() => {}); const a = window.makeAmbience(ctx, main); await a.ready; nature = a;
     },
     get nature() { return nature; }, world(dt, state) { if (nature && !held) nature.update(dt, state); }, // природа и шаги: main.js каждый кадр рассказывает, где кот и что делает
     toggle() { mute = !mute; if (main) main.gain.value = mute ? 0 : LOUD; try { localStorage.setItem(KEY, mute ? '1' : '0'); } catch { /* память закрыта */ } return mute; },

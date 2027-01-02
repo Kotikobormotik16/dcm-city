@@ -10,12 +10,12 @@ window.makeSky = (T, SUN, scene, { area = 11, fog = [45, 170], dull = 0, clock =
   const { sin, cos, min, max, PI, floor, hypot } = Math, ss = (a, b, x) => { x = min(1, max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); }, mix = (a, b, t) => a + (b - a) * t;
   const L = window.LIGHT(T); L.key.value.set(...SUN);
   /* ---------- небо с облаками ---------- */
-  const U = { uSun: { value: L.key.value.clone() }, uDull: { value: dull }, uNight: { value: 0 }, uDusk: { value: 0 }, uDisc: { value: clock ? 0 : 1 } };
+  const U = { uSun: { value: L.key.value.clone() }, uDull: { value: dull }, uNight: { value: 0 }, uDusk: { value: 0 }, uDisc: { value: clock ? 0 : 1 }, uGray: { value: 0 } };
   const sky = new T.Mesh(new T.SphereGeometry(180, 48, 32), new T.ShaderMaterial({
     side: T.BackSide, depthWrite: false, fog: false, uniforms: U,
     vertexShader: `varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
     fragmentShader: `
-      varying vec3 vD; uniform vec3 uSun; uniform float uDull, uNight, uDusk, uDisc;
+      varying vec3 vD; uniform vec3 uSun; uniform float uDull, uNight, uDusk, uDisc, uGray;
       float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f);
         return mix(mix(h(i), h(i + vec2(1,0)), f.x), mix(h(i + vec2(0,1)), h(i + vec2(1,1)), f.x), f.y); }
@@ -39,6 +39,9 @@ window.makeSky = (T, SUN, scene, { area = 11, fog = [45, 170], dull = 0, clock =
         cl = mix(cl, mix(vec3(.24,.21,.32), mix(vec3(.62,.36,.36), vec3(1.15,.55,.25), side), edge), uDusk);
         cl = mix(cl, mix(vec3(.010,.014,.026), vec3(.052,.064,.098), edge), uNight);
         c = mix(c, cl, m * (d.y > 0. ? .9 : .95));
+        // тучи: закрывают всё небо, снизу они темнее и клочьями
+        vec3 heavy = mix(vec3(.40,.44,.48), vec3(.20,.225,.26), smoothstep(.3, .75, k + .25 * (k2 - .5)) * smoothstep(0., .35, abs(d.y))) * mix(1., .045, uNight) * mix(vec3(1.), vec3(.95,.72,.66), uDusk * (1. - uNight));
+        c = mix(c, heavy, uGray * .94);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -110,8 +113,8 @@ window.makeSky = (T, SUN, scene, { area = 11, fog = [45, 170], dull = 0, clock =
     tick(dt, time, renderer, at) {
       if (!clock) return; state.hour = (state.hour + dt * 24 / (clock.minutes * 60) * state.rush) % 24; cloud = .5 + .5 * sin(time * .11) * sin(time * .047 + 2); setTime();
       scene.environmentIntensity = .45 * mix(1, .16, state.night) * mix(1, .8, state.dusk);
-      for (const [o, d, k] of [[lights.sun, dirS, ss(-.14, .0, dirS.y)], [lights.moon, dirM, ss(-.02, .12, dirM.y)]]) { o.position.set(at.x + d.x * 900, at.y + d.y * 900, at.z + d.z * 900); o.material.opacity = k; o.visible = k > .01; } lights.sun.material.color.setRGB(1, mix(1, .62, state.dusk), mix(1, .34, state.dusk));
-      lights.stars.position.set(at.x, at.y, at.z); lights.stars.material.uniforms.uA.value = state.night; lights.stars.material.uniforms.uT.value = time; lights.stars.visible = state.night > .02;
+      for (const [o, d, k] of [[lights.sun, dirS, ss(-.14, .0, dirS.y)], [lights.moon, dirM, ss(-.02, .12, dirM.y)]]) { o.position.set(at.x + d.x * 900, at.y + d.y * 900, at.z + d.z * 900); o.material.opacity = k * max(0, 1 - U.uGray.value * 1.3); o.visible = o.material.opacity > .01; } lights.sun.material.color.setRGB(1, mix(1, .62, state.dusk), mix(1, .34, state.dusk));
+      lights.stars.position.set(at.x, at.y, at.z); lights.stars.material.uniforms.uA.value = state.night * max(0, 1 - U.uGray.value * 1.2); lights.stars.material.uniforms.uT.value = time; lights.stars.visible = state.night > .02;
       if ((wait -= dt * (state.rush > 1 ? 9 : 1)) < 0) { wait = .3; shoot(renderer, face); if (++face === 6) { face = 0; [room, back] = [back, room]; scene.background = room.texture; } }
     },
   };
